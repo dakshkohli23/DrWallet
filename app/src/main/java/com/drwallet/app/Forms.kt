@@ -1,0 +1,865 @@
+package com.drwallet.app
+
+import android.app.DatePickerDialog
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToLong
+
+fun pickDate(ctx: Context, initial: Long, onPick: (Long) -> Unit) {
+    val c = Calendar.getInstance()
+    c.timeInMillis = initial
+    DatePickerDialog(
+        ctx,
+        { _, y, m, dd ->
+            val cc = Calendar.getInstance()
+            cc.timeInMillis = initial
+            cc.set(y, m, dd)
+            onPick(cc.timeInMillis)
+        },
+        c.get(Calendar.YEAR),
+        c.get(Calendar.MONTH),
+        c.get(Calendar.DAY_OF_MONTH)
+    ).show()
+}
+
+private fun shortDate(t: Long): String = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(t))
+
+// =====================================================
+// Add / edit a transaction
+// =====================================================
+@Composable
+fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav) {
+    val ctx = LocalContext.current
+    val pal = LocalPal.current
+    val cur = LocalCur.current
+    val isIncome = (editing?.type ?: type) == "income"
+    var amount by remember { mutableStateOf(if (editing != null) numText(editing.amount) else "") }
+    var accId by remember { mutableStateOf(editing?.accountId ?: d.accounts.first().id) }
+    var category by remember { mutableStateOf(editing?.category ?: (d.categories.firstOrNull()?.name ?: "Other")) }
+    var note by remember { mutableStateOf(editing?.note ?: "") }
+    var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
+    var attach by remember { mutableStateOf(editing?.attachment ?: "") }
+    var preview by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            val n = saveAttachment(ctx, uri)
+            if (n != null) attach = n
+        }
+    }
+    val title = if (editing != null) {
+        if (isIncome) "Edit income" else "Edit expense"
+    } else {
+        if (isIncome) "Add income" else "Add expense"
+    }
+    val today = dayStart(System.currentTimeMillis())
+    val dd = dayStart(date)
+    val custom = dd != today && dd != today - DAY_MS
+
+    Page(title, onBack = nav.back, bottom = 40.dp) {
+        GField(
+            amount,
+            { v -> if (validAmount(v)) amount = v },
+            "Amount (" + cur.symbol.trim() + ")",
+            keyboard = KeyboardType.Decimal,
+            fontSize = 30
+        )
+
+        if (d.accounts.size > 1) {
+            Spacer(Modifier.height(18.dp))
+            Text("Card or bank", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                d.accounts.forEach { a ->
+                    Chip(a.name, a.id == accId, leading = { BankBadge(a.name, a.bank, a.color, 22.dp) }) { accId = a.id }
+                }
+            }
+        }
+
+        if (!isIncome) {
+            Spacer(Modifier.height(18.dp))
+            Text("Category", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            d.categories.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { c ->
+                        Chip(c.emoji + " " + c.name, c.name == category, Modifier.weight(1f)) { category = c.name }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("Date", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Today", dd == today, Modifier.weight(1f)) { date = System.currentTimeMillis() }
+            Chip("Yesterday", dd == today - DAY_MS, Modifier.weight(1f)) { date = System.currentTimeMillis() - DAY_MS }
+            Chip(if (custom) shortDate(date) else "Pick date", custom, Modifier.weight(1f)) {
+                pickDate(ctx, date) { date = it }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        GField(note, { note = it }, "Note (optional)")
+
+        Spacer(Modifier.height(18.dp))
+        Text("Receipt or photo", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        if (attach.isEmpty()) {
+            GButton("Attach an image", Modifier.fillMaxWidth(), R.drawable.lucide_paperclip, filled = false) {
+                picker.launch("image/*")
+            }
+        } else {
+            val bmp = remember(attach) { loadBitmapFile(ctx, attach, 900) }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .clip(RoundedCornerShape(22.dp))
+            ) {
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .noRipple { preview = true }
+                    )
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(36.dp)
+                        .tap { attach = "" }
+                        .glass(18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LIcon(R.drawable.lucide_x, pal.text, 18.dp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
+            val a = amount.toDoubleOrNull()
+            if (a != null && a > 0) {
+                val now = System.currentTimeMillis()
+                val tx = Tx(
+                    editing?.id ?: now,
+                    if (isIncome) "income" else "expense",
+                    a,
+                    accId,
+                    if (isIncome) "Income" else category,
+                    note.trim(),
+                    date,
+                    attach
+                )
+                nav.commit(d.copy(txs = d.txs.filter { it.id != tx.id } + tx))
+                nav.back()
+            } else {
+                Toast.makeText(ctx, "Enter an amount", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (editing != null) {
+            Spacer(Modifier.height(10.dp))
+            GButton("Delete", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
+                nav.commit(d.copy(txs = d.txs.filter { it.id != editing.id }))
+                nav.back()
+            }
+        }
+    }
+
+    if (preview && attach.isNotEmpty()) {
+        val big = remember(attach) { loadBitmapFile(ctx, attach, 1800) }
+        Dialog(onDismissRequest = { preview = false }) {
+            if (big != null) {
+                Image(
+                    bitmap = big.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .noRipple { preview = false }
+                )
+            }
+        }
+    }
+}
+
+// =====================================================
+// Add / edit a bank or card (icon shows automatically)
+// =====================================================
+@Composable
+fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
+    val pal = LocalPal.current
+    var name by remember { mutableStateOf(editing?.name ?: "") }
+    var last4 by remember { mutableStateOf(editing?.last4 ?: "") }
+    var opening by remember { mutableStateOf(if (editing != null) numText(editing.opening) else "") }
+    var color by remember { mutableStateOf(editing?.color ?: accentChoices[0]) }
+    var picked by remember { mutableStateOf(editing != null) }
+    var confirm by remember { mutableStateOf(false) }
+    val detected = findBank(name)
+    val eff = if (!picked && detected != null) detected.color else color
+    val preview = Account(
+        editing?.id ?: 0L,
+        name.ifBlank { "Bank name" },
+        detected?.key ?: "",
+        last4,
+        opening.toDoubleOrNull() ?: 0.0,
+        eff
+    )
+    val txCount = if (editing != null) d.txs.count { it.accountId == editing.id } else 0
+
+    Page(if (editing == null) "Add card or bank" else "Edit card or bank", onBack = nav.back, bottom = 40.dp) {
+        AccountCard(preview, preview.opening, false, Modifier.fillMaxWidth()) {}
+        Spacer(Modifier.height(16.dp))
+        GField(name, { name = it }, "Bank or card name")
+        if (detected != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BankBadge(detected.name, detected.key, detected.color, 26.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(detected.name + " icon added automatically", color = Green, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(if (name.isBlank()) "Popular banks" else "Matching banks", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            suggestBanks(name).forEach { b ->
+                Chip(b.name, false, leading = { BankBadge(b.name, b.key, b.color, 22.dp) }) {
+                    name = b.name
+                    picked = false
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        GField(
+            last4,
+            { v -> if (v.all { it.isDigit() } && v.length <= 4) last4 = v },
+            "Last 4 digits (optional)",
+            keyboard = KeyboardType.Number
+        )
+        Spacer(Modifier.height(12.dp))
+        GField(
+            opening,
+            { v -> if (validAmount(v)) opening = v },
+            "Starting balance",
+            keyboard = KeyboardType.Decimal
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("Card colour", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            accentChoices.forEach { c ->
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .tap {
+                            color = c
+                            picked = true
+                        }
+                        .clip(CircleShape)
+                        .background(Color(c))
+                        .then(if (c == eff) Modifier.border(3.dp, pal.text, CircleShape) else Modifier)
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
+            if (name.isNotBlank()) {
+                val acc = Account(
+                    editing?.id ?: System.currentTimeMillis(),
+                    name.trim(),
+                    detected?.key ?: "",
+                    last4,
+                    opening.toDoubleOrNull() ?: 0.0,
+                    eff
+                )
+                val list = if (editing != null) d.accounts.map { if (it.id == acc.id) acc else it } else d.accounts + acc
+                nav.commit(d.copy(accounts = list))
+                nav.back()
+            }
+        }
+        if (editing != null && d.accounts.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            GButton("Delete", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) { confirm = true }
+        }
+    }
+
+    if (confirm && editing != null) {
+        AppDialog("Delete " + editing.name + "?", { confirm = false }, "Delete", {
+            confirm = false
+            nav.commit(
+                d.copy(
+                    accounts = d.accounts.filter { it.id != editing.id },
+                    txs = d.txs.filter { it.accountId != editing.id }
+                )
+            )
+            nav.back()
+        }) {
+            Text("This also deletes its " + txCount + " transaction(s). This cannot be undone.", color = pal.muted)
+        }
+    }
+}
+
+// =====================================================
+// History
+// =====================================================
+@Composable
+fun HistoryScreen(d: AppData, nav: Nav) {
+    val pal = LocalPal.current
+    var filter by remember { mutableStateOf(0) }
+    var q by remember { mutableStateOf("") }
+    val list = d.txs.sortedByDescending { it.date }.filter {
+        (filter == 0 || (filter == 1 && it.type == "expense") || (filter == 2 && it.type == "income")) &&
+            (q.isBlank() || it.note.contains(q, ignoreCase = true) || it.category.contains(q, ignoreCase = true))
+    }
+    Page("History", onBack = nav.back, bottom = 40.dp) {
+        GField(q, { q = it }, "Search note or category")
+        Spacer(Modifier.height(10.dp))
+        Segmented(listOf("All", "Expenses", "Income"), filter) { filter = it }
+        Spacer(Modifier.height(14.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(26.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            if (list.isEmpty()) {
+                Text("Nothing here yet.", color = pal.muted, modifier = Modifier.padding(vertical = 16.dp))
+            }
+            list.forEach { t -> TxRow(d, t) { nav.openTx(t.type, t) } }
+        }
+    }
+}
+
+// =====================================================
+// Goals
+// =====================================================
+@Composable
+fun GoalsScreen(d: AppData, nav: Nav) {
+    val pal = LocalPal.current
+    var addFor by remember { mutableStateOf<Goal?>(null) }
+    var amt by remember { mutableStateOf("") }
+    val now = System.currentTimeMillis()
+
+    Page("Goals", onBack = nav.back, bottom = 40.dp) {
+        if (d.goals.isEmpty()) {
+            Text("No goals yet. Pick something to save for.", color = pal.muted)
+            Spacer(Modifier.height(14.dp))
+        }
+        d.goals.forEach { g ->
+            val frac = if (g.target > 0) (g.saved / g.target).toFloat() else 0f
+            val done = g.target > 0 && g.saved >= g.target
+            val daysLeft = if (g.deadline > 0) ((g.deadline - now) / DAY_MS).toInt() else -1
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .glass(26.dp)
+                    .padding(18.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Color(g.color).copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(g.emoji, fontSize = 22.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(g.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (g.deadline <= 0) "No deadline" else if (daysLeft < 0) "Deadline passed" else daysLeft.toString() + " days left",
+                            color = pal.muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text("Edit", color = Purple, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRipple { nav.openGoal(g) })
+                }
+                Spacer(Modifier.height(14.dp))
+                Row {
+                    Text(fmt(g.saved), color = pal.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("of " + fmt(g.target), color = pal.muted)
+                }
+                Spacer(Modifier.height(8.dp))
+                ProgressBar(frac, Color(g.color), height = 12.dp)
+                Spacer(Modifier.height(8.dp))
+                if (done) {
+                    Text("🎉 Goal reached!", color = Green, fontWeight = FontWeight.Bold)
+                } else if (g.deadline > 0 && daysLeft >= 0) {
+                    val months = (daysLeft / 30).coerceAtLeast(1)
+                    Text("Save " + fmt((g.target - g.saved) / months) + " a month to get there", color = pal.muted, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                GButton("Add money", Modifier.fillMaxWidth(), R.drawable.lucide_plus, filled = false) {
+                    addFor = g
+                    amt = ""
+                }
+            }
+        }
+        GButton("New goal", Modifier.fillMaxWidth(), R.drawable.lucide_target) { nav.openGoal(null) }
+    }
+
+    val ag = addFor
+    if (ag != null) {
+        AppDialog("Add to " + ag.name, { addFor = null }, "Add", {
+            val v = amt.toDoubleOrNull() ?: 0.0
+            if (v > 0) nav.commit(d.copy(goals = d.goals.map { if (it.id == ag.id) it.copy(saved = it.saved + v) else it }))
+            addFor = null
+        }) {
+            Column {
+                GField(amt, { v -> if (validAmount(v)) amt = v }, "Amount", keyboard = KeyboardType.Decimal)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Take this amount out instead",
+                    color = Red,
+                    fontSize = 13.sp,
+                    modifier = Modifier.noRipple {
+                        val v = amt.toDoubleOrNull() ?: 0.0
+                        if (v > 0) {
+                            nav.commit(d.copy(goals = d.goals.map { if (it.id == ag.id) it.copy(saved = (it.saved - v).coerceAtLeast(0.0)) else it }))
+                        }
+                        addFor = null
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun GoalScreen(d: AppData, editing: Goal?, nav: Nav) {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    var name by remember { mutableStateOf(editing?.name ?: "") }
+    var emoji by remember { mutableStateOf(editing?.emoji ?: goalEmojis[0]) }
+    var target by remember { mutableStateOf(if (editing != null) numText(editing.target) else "") }
+    var saved by remember { mutableStateOf(if (editing != null) numText(editing.saved) else "") }
+    var deadline by remember { mutableStateOf(editing?.deadline ?: 0L) }
+    var color by remember { mutableStateOf(editing?.color ?: accentChoices[0]) }
+    val now = System.currentTimeMillis()
+
+    Page(if (editing == null) "New goal" else "Edit goal", onBack = nav.back, bottom = 40.dp) {
+        Text("Icon", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            goalEmojis.forEach { e ->
+                val on = e == emoji
+                val sc by animateFloatAsState(targetValue = if (on) 1.15f else 1f, animationSpec = spring(dampingRatio = 0.5f))
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .tap { emoji = e }
+                        .clip(CircleShape)
+                        .background(if (on) Purple.copy(alpha = 0.45f) else pal.chip),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(e, fontSize = (22 * sc).sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        GField(name, { name = it }, "Goal name (for example: New laptop)")
+        Spacer(Modifier.height(12.dp))
+        GField(target, { v -> if (validAmount(v)) target = v }, "Target amount", keyboard = KeyboardType.Decimal)
+        Spacer(Modifier.height(12.dp))
+        GField(saved, { v -> if (validAmount(v)) saved = v }, "Saved so far", keyboard = KeyboardType.Decimal)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            if (deadline > 0) "Deadline: " + shortDate(deadline) else "Deadline: none",
+            color = pal.muted,
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("None", deadline == 0L) { deadline = 0L }
+            Chip("1 month", false) { deadline = now + 30 * DAY_MS }
+            Chip("3 months", false) { deadline = now + 90 * DAY_MS }
+            Chip("6 months", false) { deadline = now + 180 * DAY_MS }
+            Chip("1 year", false) { deadline = now + 365 * DAY_MS }
+            Chip("Pick date", false) { pickDate(ctx, if (deadline > 0) deadline else now) { deadline = it } }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Colour", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            accentChoices.forEach { c ->
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .tap { color = c }
+                        .clip(CircleShape)
+                        .background(Color(c))
+                        .then(if (c == color) Modifier.border(3.dp, pal.text, CircleShape) else Modifier)
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        GButton("Save goal", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
+            val t = target.toDoubleOrNull() ?: 0.0
+            if (name.isNotBlank() && t > 0) {
+                val g = Goal(editing?.id ?: System.currentTimeMillis(), name.trim(), emoji, t, saved.toDoubleOrNull() ?: 0.0, deadline, color)
+                val list = if (editing != null) d.goals.map { if (it.id == g.id) g else it } else d.goals + g
+                nav.commit(d.copy(goals = list))
+                nav.back()
+            } else {
+                Toast.makeText(ctx, "Enter a name and a target", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (editing != null) {
+            Spacer(Modifier.height(10.dp))
+            GButton("Delete goal", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
+                nav.commit(d.copy(goals = d.goals.filter { it.id != editing.id }))
+                nav.back()
+            }
+        }
+    }
+}
+
+// =====================================================
+// Splits (Splitwise-style)
+// =====================================================
+@Composable
+fun SplitsScreen(d: AppData, nav: Nav) {
+    val pal = LocalPal.current
+    var newName by remember { mutableStateOf("") }
+    val owed = d.friends.map { balanceWith(d, it.id) }.filter { it > 0 }.sum()
+    val owe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
+
+    Page("Split", onBack = nav.back, bottom = 40.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("You are owed", fmt(owed), Modifier.weight(1f), Green)
+            StatTile("You owe", fmt(owe), Modifier.weight(1f), Red)
+        }
+        Spacer(Modifier.height(14.dp))
+        GButton("Split a bill", Modifier.fillMaxWidth(), R.drawable.lucide_users) { nav.openSplitAdd() }
+        Spacer(Modifier.height(14.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("Friends")
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GField(newName, { newName = it }, "Add a friend", Modifier.weight(1f))
+                Spacer(Modifier.width(10.dp))
+                IconCircle(R.drawable.lucide_plus, 52.dp) {
+                    val n = newName.trim()
+                    if (n.isNotEmpty()) {
+                        nav.commit(d.copy(friends = d.friends + Friend(System.currentTimeMillis(), n)))
+                        newName = ""
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (d.friends.isEmpty()) {
+                Text("No friends added yet.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            d.friends.forEach { f ->
+                val bal = balanceWith(d, f.id)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .tap { nav.openFriend(f.id) }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(chartColors[(f.id % chartColors.size).toInt()].copy(alpha = 0.35f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(f.name.take(1).uppercase(), color = pal.text, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, color = pal.text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (bal > 0.005) "owes you " + fmt(bal) else if (bal < -0.005) "you owe " + fmt(-bal) else "settled up",
+                            color = if (bal > 0.005) Green else if (bal < -0.005) Red else pal.muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    LIcon(R.drawable.lucide_chevron_right, pal.muted, 20.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FriendScreen(d: AppData, friendId: Long, nav: Nav) {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    val f = d.friends.firstOrNull { it.id == friendId }
+    if (f == null) {
+        Page("Friend", onBack = nav.back, bottom = 40.dp) {
+            Text("Friend not found.", color = pal.muted)
+        }
+        return
+    }
+    val bal = balanceWith(d, f.id)
+    val entries = d.splits.filter { e -> e.paidBy == f.id || e.shares.any { it.person == f.id } }.sortedByDescending { it.date }
+
+    Page(f.name, onBack = nav.back, bottom = 40.dp) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp, tint = (if (bal > 0.005) Green else if (bal < -0.005) Red else Purple).copy(alpha = 0.16f))
+                .padding(22.dp)
+        ) {
+            Text(
+                if (bal > 0.005) f.name + " owes you" else if (bal < -0.005) "You owe " + f.name else "All settled up",
+                color = pal.muted
+            )
+            Text(fmt(Math.abs(bal)), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(14.dp))
+        if (bal > 0.005 || bal < -0.005) {
+            GButton("Settle up", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
+                val now = System.currentTimeMillis()
+                val entry = if (bal > 0) {
+                    SplitEntry(now, "Settled up", bal, f.id, listOf(Share(0L, bal)), now, true)
+                } else {
+                    SplitEntry(now, "Settled up", -bal, 0L, listOf(Share(f.id, -bal)), now, true)
+                }
+                nav.commit(d.copy(splits = d.splits + entry))
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("History")
+            Spacer(Modifier.height(6.dp))
+            if (entries.isEmpty()) Text("No shared bills yet.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
+            entries.forEach { e ->
+                val delta = if (e.paidBy == 0L) {
+                    e.shares.filter { it.person == f.id }.sumOf { it.amount }
+                } else if (e.paidBy == f.id) {
+                    -e.shares.filter { it.person == 0L }.sumOf { it.amount }
+                } else {
+                    0.0
+                }
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            shortDate(e.date) + " · total " + fmt(e.amount) + " · paid by " + (if (e.paidBy == 0L) "you" else (d.friends.firstOrNull { it.id == e.paidBy }?.name ?: "?")),
+                            color = pal.muted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Text(
+                        (if (delta > 0) "+" else "") + fmt(delta),
+                        color = if (delta > 0) Green else if (delta < 0) Red else pal.muted,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier
+                            .tap { nav.commit(d.copy(splits = d.splits.filter { it.id != e.id })) }
+                            .padding(6.dp)
+                    ) {
+                        LIcon(R.drawable.lucide_x, pal.muted, 16.dp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        GButton("Remove friend", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
+            if (entries.isEmpty()) {
+                nav.commit(d.copy(friends = d.friends.filter { it.id != f.id }))
+                nav.back()
+            } else {
+                Toast.makeText(ctx, "Remove their shared bills first", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+@Composable
+fun SplitAddScreen(d: AppData, nav: Nav) {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var paidBy by remember { mutableStateOf(0L) }
+    var members by remember { mutableStateOf(setOf(0L) + d.friends.map { it.id }) }
+    var record by remember { mutableStateOf(true) }
+    val everyone = listOf(Friend(0L, "Me")) + d.friends
+    val amt = amount.toDoubleOrNull() ?: 0.0
+    val each = if (members.isNotEmpty()) amt / members.size else 0.0
+
+    Page("Split a bill", onBack = nav.back, bottom = 40.dp) {
+        if (d.friends.isEmpty()) {
+            Text("Add a friend first, then split bills with them.", color = pal.muted)
+            Spacer(Modifier.height(14.dp))
+            GButton("Add friends", Modifier.fillMaxWidth(), R.drawable.lucide_users) { nav.openSplits() }
+        } else {
+            GField(title, { title = it }, "What was it for? (for example: Dinner)")
+            Spacer(Modifier.height(12.dp))
+            GField(amount, { v -> if (validAmount(v)) amount = v }, "Total amount", keyboard = KeyboardType.Decimal, fontSize = 26)
+            Spacer(Modifier.height(18.dp))
+            Text("Paid by", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                everyone.forEach { p -> Chip(p.name, p.id == paidBy) { paidBy = p.id } }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Split equally between", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                everyone.forEach { p ->
+                    val on = p.id in members
+                    Chip(p.name, on) {
+                        members = if (on) {
+                            if (members.size > 1) members - p.id else members
+                        } else {
+                            members + p.id
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                if (amt > 0) "Each person pays about " + fmt(each) else "Enter the total to see each share",
+                color = pal.muted,
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(14.dp))
+            Chip(
+                if (record) "My share is added to my expenses" else "Do not add to my expenses",
+                record,
+                Modifier.fillMaxWidth()
+            ) { record = !record }
+            Spacer(Modifier.height(24.dp))
+            GButton("Save split", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
+                if (title.isNotBlank() && amt > 0 && members.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    val cents = (amt * 100).roundToLong()
+                    val n = members.size
+                    val per = cents / n
+                    var rem = cents - per * n
+                    val shares = members.map { p ->
+                        val extra = if (rem > 0) 1L else 0L
+                        rem -= extra
+                        Share(p, (per + extra) / 100.0)
+                    }
+                    val entry = SplitEntry(now, title.trim(), amt, paidBy, shares, now, false)
+                    val mine = shares.firstOrNull { it.person == 0L }?.amount ?: 0.0
+                    val txs = if (record && mine > 0) {
+                        d.txs + Tx(now + 1, "expense", mine, d.accounts.first().id, "Split", title.trim(), now, "")
+                    } else {
+                        d.txs
+                    }
+                    nav.commit(d.copy(splits = d.splits + entry, txs = txs))
+                    nav.back()
+                } else {
+                    Toast.makeText(ctx, "Add a title and an amount", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
+
+// =====================================================
+// Currency picker
+// =====================================================
+@Composable
+fun CurrencyScreen(d: AppData, nav: Nav) {
+    val pal = LocalPal.current
+    var q by remember { mutableStateOf("") }
+    val list = currencies.filter {
+        q.isBlank() || it.name.contains(q, ignoreCase = true) || it.code.contains(q, ignoreCase = true) || it.country.contains(q, ignoreCase = true)
+    }
+    Page("Currency", onBack = nav.back, bottom = 40.dp) {
+        GField(q, { q = it }, "Search country or currency")
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(26.dp)
+                .padding(8.dp)
+        ) {
+            if (list.isEmpty()) Text("No match.", color = pal.muted, modifier = Modifier.padding(16.dp))
+            list.forEach { c ->
+                val on = c.code == d.prefs.currency
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .tap {
+                            nav.commit(d.copy(prefs = d.prefs.copy(currency = c.code)))
+                            nav.back()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(if (on) Purple.copy(alpha = 0.4f) else pal.chip),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(c.symbol.trim(), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold)
+                        Text(c.code + " · " + c.country, color = pal.muted, fontSize = 11.sp)
+                    }
+                    if (on) LIcon(R.drawable.lucide_check, Purple, 20.dp)
+                }
+            }
+        }
+    }
+}

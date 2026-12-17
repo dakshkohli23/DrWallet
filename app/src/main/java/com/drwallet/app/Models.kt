@@ -1,0 +1,463 @@
+package com.drwallet.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+const val DAY_MS = 24L * 60L * 60L * 1000L
+
+// =====================================================
+// Currencies (code | symbol | name | country)
+// =====================================================
+data class Currency(val code: String, val symbol: String, val name: String, val country: String)
+
+private val currencyRaw = listOf(
+    "INR|₹|Indian Rupee|India", "USD|\$|US Dollar|United States", "EUR|€|Euro|Eurozone",
+    "GBP|£|British Pound|United Kingdom", "JPY|¥|Japanese Yen|Japan", "CNY|CN¥|Chinese Yuan|China",
+    "AED|AED |UAE Dirham|United Arab Emirates", "SAR|SAR |Saudi Riyal|Saudi Arabia",
+    "QAR|QAR |Qatari Riyal|Qatar", "KWD|KWD |Kuwaiti Dinar|Kuwait", "BHD|BHD |Bahraini Dinar|Bahrain",
+    "OMR|OMR |Omani Rial|Oman", "CAD|C\$|Canadian Dollar|Canada", "AUD|A\$|Australian Dollar|Australia",
+    "NZD|NZ\$|New Zealand Dollar|New Zealand", "SGD|S\$|Singapore Dollar|Singapore",
+    "HKD|HK\$|Hong Kong Dollar|Hong Kong", "CHF|CHF |Swiss Franc|Switzerland",
+    "SEK|kr |Swedish Krona|Sweden", "NOK|kr |Norwegian Krone|Norway", "DKK|kr |Danish Krone|Denmark",
+    "ISK|kr |Icelandic Krona|Iceland", "PLN|zł |Polish Zloty|Poland", "CZK|Kč |Czech Koruna|Czechia",
+    "HUF|Ft |Hungarian Forint|Hungary", "RON|lei |Romanian Leu|Romania", "BGN|лв |Bulgarian Lev|Bulgaria",
+    "RUB|₽|Russian Ruble|Russia", "UAH|₴|Ukrainian Hryvnia|Ukraine", "TRY|₺|Turkish Lira|Turkey",
+    "ILS|₪|Israeli Shekel|Israel", "EGP|E£|Egyptian Pound|Egypt", "ZAR|R |South African Rand|South Africa",
+    "NGN|₦|Nigerian Naira|Nigeria", "KES|KSh |Kenyan Shilling|Kenya", "GHS|GH₵|Ghanaian Cedi|Ghana",
+    "MAD|MAD |Moroccan Dirham|Morocco", "TND|TND |Tunisian Dinar|Tunisia", "ETB|Br |Ethiopian Birr|Ethiopia",
+    "TZS|TSh |Tanzanian Shilling|Tanzania", "UGX|USh |Ugandan Shilling|Uganda",
+    "BRL|R\$|Brazilian Real|Brazil", "MXN|Mex\$|Mexican Peso|Mexico", "ARS|AR\$|Argentine Peso|Argentina",
+    "CLP|CL\$|Chilean Peso|Chile", "COP|COL\$|Colombian Peso|Colombia", "PEN|S/ |Peruvian Sol|Peru",
+    "UYU|\$U|Uruguayan Peso|Uruguay", "BOB|Bs |Bolivian Boliviano|Bolivia", "DOP|RD\$|Dominican Peso|Dominican Republic",
+    "JMD|J\$|Jamaican Dollar|Jamaica", "TTD|TT\$|Trinidad Dollar|Trinidad and Tobago",
+    "KRW|₩|South Korean Won|South Korea", "THB|฿|Thai Baht|Thailand", "VND|₫|Vietnamese Dong|Vietnam",
+    "IDR|Rp |Indonesian Rupiah|Indonesia", "MYR|RM |Malaysian Ringgit|Malaysia", "PHP|₱|Philippine Peso|Philippines",
+    "PKR|Rs |Pakistani Rupee|Pakistan", "BDT|৳|Bangladeshi Taka|Bangladesh", "LKR|Rs |Sri Lankan Rupee|Sri Lanka",
+    "NPR|Rs |Nepalese Rupee|Nepal", "AFN|؋|Afghan Afghani|Afghanistan", "MMK|K |Myanmar Kyat|Myanmar",
+    "KHR|៛|Cambodian Riel|Cambodia", "LAK|₭|Lao Kip|Laos", "MNT|₮|Mongolian Tugrik|Mongolia",
+    "KZT|₸|Kazakhstani Tenge|Kazakhstan", "UZS|soʻm |Uzbekistani Som|Uzbekistan", "GEL|₾|Georgian Lari|Georgia",
+    "AMD|֏|Armenian Dram|Armenia", "AZN|₼|Azerbaijani Manat|Azerbaijan", "IRR|﷼|Iranian Rial|Iran",
+    "IQD|IQD |Iraqi Dinar|Iraq", "JOD|JOD |Jordanian Dinar|Jordan", "LBP|L£|Lebanese Pound|Lebanon",
+    "TWD|NT\$|New Taiwan Dollar|Taiwan", "MVR|Rf |Maldivian Rufiyaa|Maldives", "BTN|Nu |Bhutanese Ngultrum|Bhutan",
+    "RSD|RSD |Serbian Dinar|Serbia", "ALL|L |Albanian Lek|Albania", "MKD|ден |Macedonian Denar|North Macedonia",
+    "BAM|KM |Bosnia Convertible Mark|Bosnia and Herzegovina", "MDL|L |Moldovan Leu|Moldova",
+    "BYN|Br |Belarusian Ruble|Belarus", "FJD|FJ\$|Fijian Dollar|Fiji", "PGK|K |Papua New Guinean Kina|Papua New Guinea",
+    "XOF|CFA |West African CFA Franc|West Africa", "XAF|FCFA |Central African CFA Franc|Central Africa",
+    "DZD|DA |Algerian Dinar|Algeria", "LYD|LD |Libyan Dinar|Libya", "SDG|SDG |Sudanese Pound|Sudan",
+    "ZMW|ZK |Zambian Kwacha|Zambia", "BWP|P |Botswana Pula|Botswana", "MUR|Rs |Mauritian Rupee|Mauritius",
+    "RWF|FRw |Rwandan Franc|Rwanda", "AOA|Kz |Angolan Kwanza|Angola", "MZN|MT |Mozambican Metical|Mozambique",
+    "CRC|₡|Costa Rican Colon|Costa Rica", "GTQ|Q |Guatemalan Quetzal|Guatemala", "HNL|L |Honduran Lempira|Honduras",
+    "PAB|B/. |Panamanian Balboa|Panama", "BSD|B\$|Bahamian Dollar|Bahamas", "BBD|Bds\$|Barbadian Dollar|Barbados"
+)
+
+val currencies: List<Currency> = currencyRaw.map { line ->
+    val p = line.split("|")
+    Currency(p[0], p[1], p[2], p[3])
+}
+
+fun currencyOf(key: String): Currency =
+    currencies.firstOrNull { it.code == key } ?: currencies.firstOrNull { it.symbol == key } ?: currencies[0]
+
+private val noDecimal = setOf("JPY", "KRW", "VND", "IDR", "CLP", "UGX", "RWF", "XOF", "XAF", "HUF", "ISK", "IRR", "LAK", "KHR", "MMK", "UZS")
+
+private fun groupDigits(n: Long, indian: Boolean): String {
+    val s = n.toString()
+    if (s.length <= 3) return s
+    if (!indian) return s.reversed().chunked(3).joinToString(",").reversed()
+    val last3 = s.takeLast(3)
+    val rest = s.dropLast(3)
+    return rest.reversed().chunked(2).joinToString(",").reversed() + "," + last3
+}
+
+fun formatMoney(v: Double, c: Currency): String {
+    val dec = c.code !in noDecimal
+    val units = (abs(v) * (if (dec) 100.0 else 1.0)).roundToLong()
+    val whole = if (dec) units / 100 else units
+    val frac = if (dec) (units % 100).toInt() else 0
+    val fracText = if (dec) "." + (if (frac < 10) "0" + frac else frac.toString()) else ""
+    val neg = v < 0 && units > 0
+    return (if (neg) "-" else "") + c.symbol + groupDigits(whole, c.code == "INR") + fracText
+}
+
+// =====================================================
+// Banks (badge = short name on the brand colour)
+// =====================================================
+data class BankInfo(val key: String, val name: String, val short: String, val color: Long)
+
+val banks = listOf(
+    BankInfo("sbi", "State Bank of India", "SBI", 0xFF2D6CDF),
+    BankInfo("hdfc", "HDFC Bank", "HDFC", 0xFF004C8F),
+    BankInfo("icici", "ICICI Bank", "ICICI", 0xFFF37E20),
+    BankInfo("axis", "Axis Bank", "AXIS", 0xFF97144D),
+    BankInfo("kotak", "Kotak Mahindra Bank", "KOTAK", 0xFFED1C24),
+    BankInfo("pnb", "Punjab National Bank", "PNB", 0xFFA20A3A),
+    BankInfo("bob", "Bank of Baroda", "BOB", 0xFFF15A29),
+    BankInfo("canara", "Canara Bank", "CANARA", 0xFF0072BC),
+    BankInfo("union", "Union Bank of India", "UBI", 0xFF0066B3),
+    BankInfo("boi", "Bank of India", "BOI", 0xFF1C4F9C),
+    BankInfo("idfc", "IDFC FIRST Bank", "IDFC", 0xFF9C1D26),
+    BankInfo("yes", "Yes Bank", "YES", 0xFF0062AC),
+    BankInfo("indusind", "IndusInd Bank", "IND", 0xFF8B1D2C),
+    BankInfo("paytm", "Paytm Payments Bank", "PAYTM", 0xFF00B9F1),
+    BankInfo("phonepe", "PhonePe", "PE", 0xFF5F259F),
+    BankInfo("gpay", "Google Pay", "GPAY", 0xFF4285F4),
+    BankInfo("ippb", "India Post Payments Bank", "IPPB", 0xFFE5322D),
+    BankInfo("chase", "Chase", "CHASE", 0xFF117ACA),
+    BankInfo("bofa", "Bank of America", "BofA", 0xFFE31837),
+    BankInfo("wells", "Wells Fargo", "WF", 0xFFD71E28),
+    BankInfo("citi", "Citi", "CITI", 0xFF056DAE),
+    BankInfo("capone", "Capital One", "CAP1", 0xFFD03027),
+    BankInfo("hsbc", "HSBC", "HSBC", 0xFFDB0011),
+    BankInfo("barclays", "Barclays", "BARC", 0xFF00AEEF),
+    BankInfo("lloyds", "Lloyds Bank", "LLOY", 0xFF006A4D),
+    BankInfo("revolut", "Revolut", "REV", 0xFF2B2F3A),
+    BankInfo("wise", "Wise", "WISE", 0xFF9FE870),
+    BankInfo("n26", "N26", "N26", 0xFF36A18B),
+    BankInfo("monzo", "Monzo", "MONZO", 0xFFFF4F40),
+    BankInfo("dbs", "DBS Bank", "DBS", 0xFFEF3340),
+    BankInfo("enbd", "Emirates NBD", "ENBD", 0xFFE8742B),
+    BankInfo("sc", "Standard Chartered", "SC", 0xFF0473EA),
+    BankInfo("db", "Deutsche Bank", "DB", 0xFF0018A8),
+    BankInfo("bnp", "BNP Paribas", "BNP", 0xFF00915A),
+    BankInfo("santander", "Santander", "SAN", 0xFFEC0000),
+    BankInfo("rbc", "Royal Bank of Canada", "RBC", 0xFF005DAA),
+    BankInfo("td", "TD Bank", "TD", 0xFF34B233),
+    BankInfo("anz", "ANZ", "ANZ", 0xFF007DBA),
+    BankInfo("cba", "Commonwealth Bank", "CBA", 0xFFFFCC00),
+    BankInfo("cash", "Cash", "CASH", 0xFF2E7D32)
+)
+
+fun findBank(name: String): BankInfo? {
+    val q = name.trim().lowercase()
+    if (q.length < 2) return null
+    return banks.firstOrNull { it.name.lowercase() == q || it.short.lowercase() == q }
+        ?: banks.firstOrNull { it.name.lowercase().startsWith(q) }
+        ?: banks.firstOrNull { it.short.length >= 3 && q.contains(it.short.lowercase()) }
+}
+
+fun suggestBanks(name: String): List<BankInfo> {
+    val q = name.trim().lowercase()
+    if (q.isEmpty()) return banks.take(10)
+    return banks.filter { it.name.lowercase().contains(q) || it.short.lowercase().contains(q) }.take(8)
+}
+
+// =====================================================
+// Data model
+// =====================================================
+val accentChoices: List<Long> = listOf(0xFF8E60FF, 0xFFFFC43D, 0xFF2EC4B6, 0xFFFF6B7A, 0xFF4F8CFF, 0xFF34D399, 0xFFB388FF)
+private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97, 0xFFFF6B7A, 0xFF4F8CFF)
+
+val categoryEmojis = listOf(
+    "🍔", "☕", "🛒", "🚗", "✈️", "🏠", "💡", "📱", "🎬", "🎮", "💊", "🎓",
+    "👗", "🎁", "💼", "🏋️", "🐶", "🍕", "🧾", "📦", "💳", "🛠️", "⚽", "🎵"
+)
+val goalEmojis = listOf("🎯", "✈️", "🏠", "🚗", "💻", "📱", "💍", "🎓", "🏖️", "🛡️", "🎁", "💰")
+val avatarEmojis = listOf("🦊", "🐼", "🦁", "🐯", "🐸", "🦄", "🐙", "🐧", "🦉", "🐱", "🐶", "🚀")
+
+data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long)
+data class Category(val name: String, val emoji: String, val budget: Double)
+data class Tx(
+    val id: Long,
+    val type: String,
+    val amount: Double,
+    val accountId: Long,
+    val category: String,
+    val note: String,
+    val date: Long,
+    val attachment: String
+)
+data class UserPrefs(val name: String, val avatar: String, val currency: String, val dark: Boolean, val hideBalance: Boolean)
+data class Goal(val id: Long, val name: String, val emoji: String, val target: Double, val saved: Double, val deadline: Long, val color: Long)
+data class Friend(val id: Long, val name: String)
+data class Share(val person: Long, val amount: Double)
+data class SplitEntry(
+    val id: Long,
+    val title: String,
+    val amount: Double,
+    val paidBy: Long,
+    val shares: List<Share>,
+    val date: Long,
+    val settle: Boolean
+)
+data class AppData(
+    val accounts: List<Account>,
+    val categories: List<Category>,
+    val txs: List<Tx>,
+    val goals: List<Goal>,
+    val friends: List<Friend>,
+    val splits: List<SplitEntry>,
+    val prefs: UserPrefs
+)
+
+val defaultCategories = listOf(
+    Category("Food", "🍔", 0.0), Category("Travel", "✈️", 0.0), Category("Bills", "🧾", 0.0),
+    Category("Shopping", "🛍️", 0.0), Category("Health", "❤️", 0.0), Category("Rent", "🏠", 0.0),
+    Category("Split", "🤝", 0.0), Category("Other", "📦", 0.0)
+)
+
+fun defaultData() = AppData(
+    accounts = listOf(Account(1L, "Cash", "cash", "", 0.0, 0xFF8E60FF)),
+    categories = defaultCategories,
+    txs = emptyList(),
+    goals = emptyList(),
+    friends = emptyList(),
+    splits = emptyList(),
+    prefs = UserPrefs("Friend", "🦊", "INR", true, false)
+)
+
+private fun JSONArray.objs(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+fun parseData(o: JSONObject): AppData {
+    val accounts = o.getJSONArray("accounts").objs().map { x ->
+        val color = if (x.has("colorHex")) x.getLong("colorHex") else legacyColors[x.optInt("color", 0) % legacyColors.size]
+        Account(x.getLong("id"), x.getString("name"), x.optString("bank", ""), x.optString("last4", ""), x.getDouble("opening"), color)
+    }.toMutableList()
+    val cats = o.getJSONArray("categories").objs().map { x ->
+        Category(x.getString("name"), x.getString("emoji"), x.optDouble("budget", 0.0))
+    }.toMutableList()
+    val txs = o.getJSONArray("txs").objs().map { x ->
+        Tx(
+            x.getLong("id"), x.getString("type"), x.getDouble("amount"),
+            if (x.has("account")) x.getLong("account") else 1L,
+            x.getString("category"), x.optString("note", ""), x.getLong("date"), x.optString("att", "")
+        )
+    }
+    val goals = (o.optJSONArray("goals") ?: JSONArray()).objs().map { x ->
+        Goal(x.getLong("id"), x.getString("name"), x.getString("emoji"), x.getDouble("target"), x.getDouble("saved"), x.optLong("deadline", 0L), x.optLong("color", 0xFF8E60FF))
+    }
+    val friends = (o.optJSONArray("friends") ?: JSONArray()).objs().map { x -> Friend(x.getLong("id"), x.getString("name")) }
+    val splits = (o.optJSONArray("splits") ?: JSONArray()).objs().map { x ->
+        SplitEntry(
+            x.getLong("id"), x.getString("title"), x.getDouble("amount"), x.getLong("paidBy"),
+            x.getJSONArray("shares").objs().map { s -> Share(s.getLong("p"), s.getDouble("a")) },
+            x.getLong("date"), x.optBoolean("settle", false)
+        )
+    }
+    val p = o.getJSONObject("prefs")
+    if (accounts.isEmpty()) accounts.add(Account(1L, "Cash", "cash", "", 0.0, 0xFF8E60FF))
+    if (cats.isEmpty()) cats.addAll(defaultCategories)
+    if (cats.none { it.name == "Split" }) cats.add(Category("Split", "🤝", 0.0))
+    return AppData(
+        accounts, cats, txs, goals, friends, splits,
+        UserPrefs(
+            p.getString("name"), p.optString("avatar", "🦊"), currencyOf(p.getString("currency")).code,
+            p.getBoolean("dark"), p.optBoolean("hide", false)
+        )
+    )
+}
+
+fun toJson(d: AppData): JSONObject {
+    val o = JSONObject()
+    val a = JSONArray()
+    for (x in d.accounts) {
+        a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color))
+    }
+    val c = JSONArray()
+    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.emoji).put("budget", x.budget))
+    val t = JSONArray()
+    for (x in d.txs) {
+        t.put(
+            JSONObject().put("id", x.id).put("type", x.type).put("amount", x.amount).put("account", x.accountId)
+                .put("category", x.category).put("note", x.note).put("date", x.date).put("att", x.attachment)
+        )
+    }
+    val g = JSONArray()
+    for (x in d.goals) {
+        g.put(JSONObject().put("id", x.id).put("name", x.name).put("emoji", x.emoji).put("target", x.target).put("saved", x.saved).put("deadline", x.deadline).put("color", x.color))
+    }
+    val f = JSONArray()
+    for (x in d.friends) f.put(JSONObject().put("id", x.id).put("name", x.name))
+    val s = JSONArray()
+    for (x in d.splits) {
+        val sh = JSONArray()
+        for (y in x.shares) sh.put(JSONObject().put("p", y.person).put("a", y.amount))
+        s.put(JSONObject().put("id", x.id).put("title", x.title).put("amount", x.amount).put("paidBy", x.paidBy).put("date", x.date).put("settle", x.settle).put("shares", sh))
+    }
+    o.put("accounts", a)
+    o.put("categories", c)
+    o.put("txs", t)
+    o.put("goals", g)
+    o.put("friends", f)
+    o.put("splits", s)
+    o.put("prefs", JSONObject().put("name", d.prefs.name).put("avatar", d.prefs.avatar).put("currency", d.prefs.currency).put("dark", d.prefs.dark).put("hide", d.prefs.hideBalance))
+    return o
+}
+
+fun loadData(ctx: Context): AppData {
+    val raw = ctx.getSharedPreferences("drwallet", Context.MODE_PRIVATE).getString("data_v2", null) ?: return defaultData()
+    return try {
+        parseData(JSONObject(raw))
+    } catch (e: Exception) {
+        defaultData()
+    }
+}
+
+fun saveData(ctx: Context, d: AppData) {
+    ctx.getSharedPreferences("drwallet", Context.MODE_PRIVATE).edit().putString("data_v2", toJson(d).toString()).apply()
+}
+
+// =====================================================
+// Calculations
+// =====================================================
+fun balanceOf(d: AppData, a: Account): Double {
+    var b = a.opening
+    for (t in d.txs) {
+        if (t.accountId == a.id) {
+            if (t.type == "income") b += t.amount else b -= t.amount
+        }
+    }
+    return b
+}
+
+/** Positive: friend owes me. Negative: I owe the friend. Me is id 0. */
+fun balanceWith(d: AppData, friendId: Long): Double {
+    var b = 0.0
+    for (e in d.splits) {
+        if (e.paidBy == 0L) {
+            b += e.shares.filter { it.person == friendId }.sumOf { it.amount }
+        } else if (e.paidBy == friendId) {
+            b -= e.shares.filter { it.person == 0L }.sumOf { it.amount }
+        }
+    }
+    return b
+}
+
+fun monthBounds(offset: Int): Pair<Long, Long> {
+    val c = Calendar.getInstance()
+    c.set(Calendar.DAY_OF_MONTH, 1)
+    c.add(Calendar.MONTH, offset)
+    c.set(Calendar.HOUR_OF_DAY, 0)
+    c.set(Calendar.MINUTE, 0)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    val start = c.timeInMillis
+    c.add(Calendar.MONTH, 1)
+    return Pair(start, c.timeInMillis)
+}
+
+fun dayStart(t: Long): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = t
+    c.set(Calendar.HOUR_OF_DAY, 0)
+    c.set(Calendar.MINUTE, 0)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    return c.timeInMillis
+}
+
+fun sumTx(txs: List<Tx>, type: String, from: Long, to: Long): Double =
+    txs.filter { it.type == type && it.date >= from && it.date < to }.sumOf { it.amount }
+
+class Series(val labels: List<String>, val income: List<Double>, val expense: List<Double>)
+
+/** period: 0 = week (daily), 1 = month (running total), 2 = year (monthly) */
+fun buildSeries(txs: List<Tx>, period: Int): Series {
+    val labels = mutableListOf<String>()
+    val inc = mutableListOf<Double>()
+    val exp = mutableListOf<Double>()
+    val now = Calendar.getInstance()
+    if (period == 0) {
+        for (i in 6 downTo 0) {
+            val c = Calendar.getInstance()
+            c.add(Calendar.DAY_OF_YEAR, -i)
+            val s = dayStart(c.timeInMillis)
+            labels.add(SimpleDateFormat("EEE", Locale.getDefault()).format(Date(s)))
+            inc.add(sumTx(txs, "income", s, s + DAY_MS))
+            exp.add(sumTx(txs, "expense", s, s + DAY_MS))
+        }
+    } else if (period == 1) {
+        val first = monthBounds(0).first
+        val days = now.get(Calendar.DAY_OF_MONTH)
+        var ci = 0.0
+        var ce = 0.0
+        for (d in 1..days) {
+            val s = first + (d - 1) * DAY_MS
+            ci += sumTx(txs, "income", s, s + DAY_MS)
+            ce += sumTx(txs, "expense", s, s + DAY_MS)
+            labels.add(d.toString())
+            inc.add(ci)
+            exp.add(ce)
+        }
+    } else {
+        val cm = now.get(Calendar.MONTH)
+        for (m in 0..cm) {
+            val c = Calendar.getInstance()
+            c.set(Calendar.DAY_OF_MONTH, 1)
+            c.set(Calendar.MONTH, m)
+            c.set(Calendar.HOUR_OF_DAY, 0)
+            c.set(Calendar.MINUTE, 0)
+            c.set(Calendar.SECOND, 0)
+            c.set(Calendar.MILLISECOND, 0)
+            val s = c.timeInMillis
+            c.add(Calendar.MONTH, 1)
+            val e = c.timeInMillis
+            labels.add(SimpleDateFormat("MMM", Locale.getDefault()).format(Date(s)))
+            inc.add(sumTx(txs, "income", s, e))
+            exp.add(sumTx(txs, "expense", s, e))
+        }
+    }
+    if (labels.size == 1) {
+        labels.add(0, "")
+        inc.add(0, 0.0)
+        exp.add(0, 0.0)
+    }
+    return Series(labels, inc, exp)
+}
+
+fun numText(d: Double): String = if (d % 1.0 == 0.0) d.toLong().toString() else d.toString()
+
+fun validAmount(v: String): Boolean = v.all { it.isDigit() || it == '.' } && v.count { it == '.' } <= 1
+
+fun txEmoji(d: AppData, t: Tx): String =
+    if (t.type == "income") "💰" else (d.categories.firstOrNull { it.name == t.category }?.emoji ?: "📦")
+
+fun mask(a: Account): String = if (a.last4.isBlank()) "" else "•••• " + a.last4
+
+// =====================================================
+// Receipt attachments (stored privately inside the app)
+// =====================================================
+fun saveAttachment(ctx: Context, uri: Uri): String? {
+    return try {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        var sample = 1
+        while (opts.outWidth / sample > 1600 || opts.outHeight / sample > 1600) sample *= 2
+        val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) }
+        if (bmp == null) {
+            null
+        } else {
+            val name = "att_" + System.currentTimeMillis() + ".jpg"
+            FileOutputStream(File(ctx.filesDir, name)).use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 85, out) }
+            name
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+fun loadBitmapFile(ctx: Context, name: String, max: Int): Bitmap? {
+    return try {
+        val path = File(ctx.filesDir, name).absolutePath
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, o)
+        var s = 1
+        while (o.outWidth / s > max || o.outHeight / s > max) s *= 2
+        val o2 = BitmapFactory.Options().apply { inSampleSize = s }
+        BitmapFactory.decodeFile(path, o2)
+    } catch (e: Exception) {
+        null
+    }
+}
