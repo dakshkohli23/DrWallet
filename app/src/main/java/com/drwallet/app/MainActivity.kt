@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -392,7 +393,12 @@ fun App() {
 // Small reusable pieces
 // =====================================================
 @Composable
-fun RoundBtn(text: String, size: Dp = 44.dp, onClick: () -> Unit) {
+fun LIcon(id: Int, tint: Color, size: Dp = 20.dp) {
+    Icon(painterResource(id), contentDescription = null, tint = tint, modifier = Modifier.size(size))
+}
+
+@Composable
+fun RoundBtn(icon: Int, size: Dp = 44.dp, onClick: () -> Unit) {
     val pal = LocalPal.current
     Box(
         Modifier
@@ -402,13 +408,14 @@ fun RoundBtn(text: String, size: Dp = 44.dp, onClick: () -> Unit) {
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = pal.text, fontSize = 18.sp)
+        LIcon(icon, pal.text, 20.dp)
     }
 }
 
 @Composable
-fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: Int? = null, onClick: () -> Unit) {
     val pal = LocalPal.current
+    val fg = if (selected) Color.White else pal.text
     Box(
         modifier
             .clip(RoundedCornerShape(50))
@@ -417,13 +424,19 @@ fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick
             .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text,
-            color = if (selected) Color.White else pal.text,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                LIcon(icon, fg, 18.dp)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text,
+                color = fg,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -440,7 +453,12 @@ fun SectionText(text: String) {
 @Composable
 fun NavPill(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
     val pal = LocalPal.current
-    val items = listOf("🏠" to "Home", "🏦" to "Banks", "📊" to "Dashboard", "👤" to "Settings")
+    val items = listOf(
+        R.drawable.lucide_house to "Home",
+        R.drawable.lucide_landmark to "Banks",
+        R.drawable.lucide_layout_dashboard to "Dashboard",
+        R.drawable.lucide_user to "Settings"
+    )
     Row(
         modifier
             .padding(bottom = 18.dp)
@@ -460,7 +478,7 @@ fun NavPill(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
                     .padding(horizontal = if (selected) 16.dp else 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(item.first, fontSize = 18.sp)
+                LIcon(item.first, if (selected) Color.Black else Color.White, 20.dp)
                 if (selected) {
                     Spacer(Modifier.width(6.dp))
                     Text(item.second, color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -532,9 +550,9 @@ fun HomeScreen(
             .padding(20.dp, 16.dp, 20.dp, 120.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn("☰") { onViewAll() }
+            RoundBtn(R.drawable.lucide_menu) { onViewAll() }
             Spacer(Modifier.weight(1f))
-            RoundBtn("🔔") { Toast.makeText(ctx, "No new notifications", Toast.LENGTH_SHORT).show() }
+            RoundBtn(R.drawable.lucide_bell) { Toast.makeText(ctx, "No new notifications", Toast.LENGTH_SHORT).show() }
             Spacer(Modifier.width(10.dp))
             Box(
                 Modifier
@@ -565,10 +583,10 @@ fun HomeScreen(
                 .padding(vertical = 18.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            ActionItem("↗", "Expense") { onNewTx("expense") }
-            ActionItem("↙", "Income") { onNewTx("income") }
-            ActionItem("🏦", "Banks") { onBanks() }
-            ActionItem("🧾", "History") { onViewAll() }
+            ActionItem(R.drawable.lucide_arrow_up_right, "Expense") { onNewTx("expense") }
+            ActionItem(R.drawable.lucide_arrow_down_left, "Income") { onNewTx("income") }
+            ActionItem(R.drawable.lucide_landmark, "Banks") { onBanks() }
+            ActionItem(R.drawable.lucide_history, "History") { onViewAll() }
         }
 
         Spacer(Modifier.height(18.dp))
@@ -596,7 +614,7 @@ fun HomeScreen(
 }
 
 @Composable
-fun ActionItem(icon: String, label: String, onClick: () -> Unit) {
+fun ActionItem(icon: Int, label: String, onClick: () -> Unit) {
     val pal = LocalPal.current
     Column(Modifier.clickable { onClick() }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -606,7 +624,7 @@ fun ActionItem(icon: String, label: String, onClick: () -> Unit) {
                 .background(pal.chip),
             contentAlignment = Alignment.Center
         ) {
-            Text(icon, color = pal.text, fontSize = 20.sp)
+            LIcon(icon, pal.text, 22.dp)
         }
         Spacer(Modifier.height(8.dp))
         Text(label, color = pal.text, fontSize = 12.sp)
@@ -693,7 +711,7 @@ fun CardStack(data: AppData, sel: Int, onCycle: () -> Unit, onAddBank: () -> Uni
                             .background(Color.White),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("+", color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        LIcon(R.drawable.lucide_plus, Color.Black, 20.dp)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("Add Bank", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -732,7 +750,7 @@ fun TxScreen(
             .padding(20.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn("←") { onBack() }
+            RoundBtn(R.drawable.lucide_arrow_left) { onBack() }
             Spacer(Modifier.width(14.dp))
             val title = if (editing != null) {
                 if (isIncome) "Edit income" else "Edit expense"
@@ -848,7 +866,7 @@ fun HistoryScreen(data: AppData, onEdit: (Tx) -> Unit, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(20.dp, 16.dp, 20.dp, 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn("←") { onBack() }
+            RoundBtn(R.drawable.lucide_arrow_left) { onBack() }
             Spacer(Modifier.width(14.dp))
             TitleText("History")
         }
@@ -937,7 +955,11 @@ fun BanksScreen(data: AppData, onEditBank: (Account?) -> Unit, onData: (AppData)
                     .fillMaxWidth()
                     .height(52.dp)
             ) {
-                Text("+ Add bank / card", color = Color.White, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LIcon(R.drawable.lucide_plus, Color.White, 20.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add bank / card", color = Color.White, fontWeight = FontWeight.Bold)
+                }
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -989,18 +1011,17 @@ fun BanksScreen(data: AppData, onEditBank: (Account?) -> Unit, onData: (AppData)
                     Text(c.emoji, fontSize = 22.sp)
                     Spacer(Modifier.width(12.dp))
                     Text(c.name, color = pal.text, modifier = Modifier.weight(1f))
-                    Text(
-                        "✕",
-                        color = pal.muted,
-                        fontSize = 16.sp,
-                        modifier = Modifier
+                    Box(
+                        Modifier
                             .clickable {
                                 if (data.categories.size > 1) {
                                     onData(data.copy(categories = data.categories.filter { it.name != c.name }))
                                 }
                             }
                             .padding(8.dp)
-                    )
+                    ) {
+                        LIcon(R.drawable.lucide_x, pal.muted, 18.dp)
+                    }
                 }
             }
         }
@@ -1030,7 +1051,7 @@ fun BankScreen(
             .padding(20.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn("←") { onBack() }
+            RoundBtn(R.drawable.lucide_arrow_left) { onBack() }
             Spacer(Modifier.width(14.dp))
             TitleText(if (editing == null) "Add bank / card" else "Edit bank / card")
         }
@@ -1147,7 +1168,7 @@ fun DashboardScreen(data: AppData) {
         TitleText("Dashboard")
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn("‹") { off -= 1 }
+            RoundBtn(R.drawable.lucide_chevron_left) { off -= 1 }
             Text(
                 monthName,
                 color = pal.text,
@@ -1155,7 +1176,7 @@ fun DashboardScreen(data: AppData) {
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
-            RoundBtn("›") { if (off < 0) off += 1 }
+            RoundBtn(R.drawable.lucide_chevron_right) { if (off < 0) off += 1 }
         }
         Spacer(Modifier.height(16.dp))
 
@@ -1178,7 +1199,11 @@ fun DashboardScreen(data: AppData) {
                     .background(pal.card)
                     .padding(16.dp)
             ) {
-                Text("↙ Money In", color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LIcon(R.drawable.lucide_arrow_down_left, Green, 14.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Money In", color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(fmt(income), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
@@ -1189,7 +1214,11 @@ fun DashboardScreen(data: AppData) {
                     .background(pal.card)
                     .padding(16.dp)
             ) {
-                Text("↗ Money Out", color = Red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LIcon(R.drawable.lucide_arrow_up_right, Red, 14.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Money Out", color = Red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(fmt(spent), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
@@ -1378,8 +1407,8 @@ fun SettingsScreen(data: AppData, onPrefs: (UserPrefs) -> Unit, onClear: () -> U
         SectionText("Theme")
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("🌙 Dark", data.prefs.dark, Modifier.weight(1f)) { onPrefs(data.prefs.copy(dark = true)) }
-            Pill("☀️ Light", !data.prefs.dark, Modifier.weight(1f)) { onPrefs(data.prefs.copy(dark = false)) }
+            Pill("Dark", data.prefs.dark, Modifier.weight(1f), R.drawable.lucide_moon) { onPrefs(data.prefs.copy(dark = true)) }
+            Pill("Light", !data.prefs.dark, Modifier.weight(1f), R.drawable.lucide_sun) { onPrefs(data.prefs.copy(dark = false)) }
         }
 
         Spacer(Modifier.height(22.dp))
@@ -1393,11 +1422,13 @@ fun SettingsScreen(data: AppData, onPrefs: (UserPrefs) -> Unit, onClear: () -> U
                 .clickable { confirm = true }
                 .padding(18.dp)
         ) {
+            LIcon(R.drawable.lucide_trash_2, Red, 20.dp)
+            Spacer(Modifier.width(10.dp))
             Text("Clear all transactions", color = Red, fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(Modifier.height(28.dp))
-        Text("Dr. Wallet v1.0", color = pal.muted, fontSize = 12.sp)
+        Text("Dr. Wallet v" + BuildConfigVersion.name(LocalContext.current), color = pal.muted, fontSize = 12.sp)
         Text("Your data is stored only on this phone.", color = pal.muted, fontSize = 12.sp)
     }
 
@@ -1414,5 +1445,13 @@ fun SettingsScreen(data: AppData, onPrefs: (UserPrefs) -> Unit, onClear: () -> U
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
         )
+    }
+}
+
+object BuildConfigVersion {
+    fun name(ctx: Context): String = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "1.0"
+    } catch (e: Exception) {
+        "1.0"
     }
 }

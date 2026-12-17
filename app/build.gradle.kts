@@ -12,8 +12,26 @@ android {
         applicationId = "com.drwallet.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // GitHub sends the build number, so every new build is a higher version
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("appVersionName") as String?) ?: "1.0"
+    }
+
+    // One permanent signing key, so new APKs install over old ones
+    signingConfigs {
+        create("shared") {
+            storeFile = file("drwallet.keystore")
+            storePassword = "drwallet2026"
+            keyAlias = "drwallet"
+            keyPassword = "drwallet2026"
+            storeType = "pkcs12"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("shared")
+        }
     }
 
     buildFeatures {
