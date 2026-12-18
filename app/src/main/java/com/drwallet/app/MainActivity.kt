@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -58,7 +59,7 @@ object BuildConfigVersion {
 }
 
 @Composable
-fun SystemBars(dark: Boolean) {
+fun SystemBars(lightStatusIcons: Boolean, lightNavIcons: Boolean) {
     val view = LocalView.current
     SideEffect {
         val window = (view.context as? Activity)?.window
@@ -66,8 +67,8 @@ fun SystemBars(dark: Boolean) {
             window.statusBarColor = android.graphics.Color.TRANSPARENT
             window.navigationBarColor = android.graphics.Color.TRANSPARENT
             val c = WindowCompat.getInsetsController(window, view)
-            c.isAppearanceLightStatusBars = !dark
-            c.isAppearanceLightNavigationBars = !dark
+            c.isAppearanceLightStatusBars = !lightStatusIcons
+            c.isAppearanceLightNavigationBars = !lightNavIcons
         }
     }
 }
@@ -84,6 +85,7 @@ class Nav(
     val openCurrency: () -> Unit,
     val openProfile: () -> Unit,
     val openTransfer: () -> Unit,
+    val openBill: (Bill?) -> Unit,
     val scanReceipt: (String) -> Unit,
     val openPlan: (Int) -> Unit,
     val gotoTab: (Int) -> Unit,
@@ -107,6 +109,7 @@ fun App() {
     var friendId by remember { mutableStateOf(0L) }
     var planSeg by remember { mutableStateOf(0) }
     var draftAttach by remember { mutableStateOf("") }
+    var editBill by remember { mutableStateOf<Bill?>(null) }
 
     fun goBack() {
         overlay = when (overlay) {
@@ -127,6 +130,11 @@ fun App() {
             editTx = null
             menuOpen = false
             overlay = "transfer"
+        },
+        openBill = { bl ->
+            editBill = bl
+            menuOpen = false
+            overlay = "bill"
         },
         openBank = { a ->
             editAcc = a
@@ -197,11 +205,12 @@ fun App() {
         }
     }
 
-    val menuItems = listOf(
-        MenuItem("Add Income", R.drawable.lucide_arrow_down_left) { nav.openTx("income", null) },
-        MenuItem("Add Expense", R.drawable.lucide_arrow_up_right) { nav.openTx("expense", null) },
-        MenuItem("Account Transfer", R.drawable.lucide_arrow_left_right) { nav.openTransfer() }
+    val fanItems = listOf(
+        FanItem("Income", R.drawable.lucide_arrow_down_left, Green, 150f) { nav.openTx("income", null) },
+        FanItem("Expense", R.drawable.lucide_arrow_up_right, Red, 90f) { nav.openTx("expense", null) },
+        FanItem("Transfer", R.drawable.lucide_arrow_left_right, Purple, 30f) { nav.openTransfer() }
     )
+    val key = if (overlay != "") overlay else "tab$tab"
 
     CompositionLocalProvider(LocalPal provides pal, LocalCur provides cur) {
         val scheme = if (data.prefs.dark) {
@@ -210,16 +219,15 @@ fun App() {
             lightColorScheme(primary = Purple, background = pal.bg1, surface = pal.dialog)
         }
         MaterialTheme(colorScheme = scheme) {
-            SystemBars(data.prefs.dark)
+            SystemBars(data.prefs.dark || key == "tab0", data.prefs.dark)
             GlassBackground {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
+                        .then(if (key == "tab0") Modifier else Modifier.statusBarsPadding())
                         .navigationBarsPadding()
                         .imePadding()
                 ) {
-                    val key = if (overlay != "") overlay else "tab$tab"
                     AnimatedContent(
                         targetState = key,
                         modifier = Modifier.fillMaxSize(),
@@ -235,6 +243,7 @@ fun App() {
                             "profile" -> SettingsScreen(data, nav)
                             "tx" -> TxScreen(data, txType, editTx, nav, draftAttach)
                             "transfer" -> TransferScreen(data, editTx, nav)
+                            "bill" -> BillScreen(data, editBill, nav)
                             "bank" -> BankScreen(data, editAcc, nav)
                             "history" -> HistoryScreen(data, nav)
                             "goals" -> GoalsScreen(data, nav)
@@ -260,47 +269,15 @@ fun App() {
                         )
                     }
 
-                    Column(
+                    Box(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 118.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .padding(bottom = 70.dp)
                     ) {
-                        menuItems.forEachIndexed { i, m ->
-                            val dl = (menuItems.size - 1 - i) * 45
-                            AnimatedVisibility(
-                                visible = menuOpen && overlay == "",
-                                enter = fadeIn(tween(200, delayMillis = dl)) +
-                                    slideInVertically(tween(260, delayMillis = dl)) { it / 2 } +
-                                    scaleIn(tween(260, delayMillis = dl), initialScale = 0.8f),
-                                exit = fadeOut(tween(120)) +
-                                    slideOutVertically(tween(160)) { it / 2 } +
-                                    scaleOut(tween(160), targetScale = 0.8f)
-                            ) {
-                                Row(
-                                    Modifier
-                                        .tap {
-                                            menuOpen = false
-                                            m.onClick()
-                                        }
-                                        .glass(30.dp, tint = pal.navTint)
-                                        .padding(start = 8.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        LIcon(m.icon, Color.White, 20.dp)
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(m.label, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                }
-                            }
+                        fanItems.forEachIndexed { i, f ->
+                            FanButton(f, menuOpen && overlay == "", i, Modifier.align(Alignment.BottomCenter))
                         }
                     }
 
@@ -407,5 +384,48 @@ fun NavItem(index: Int, icon: Int, label: String, tab: Int, onTab: (Int) -> Unit
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
+    }
+}
+
+class FanItem(val label: String, val icon: Int, val color: Color, val angle: Float, val onClick: () -> Unit)
+
+/** One round button of the semicircle menu. It flies out from the + button along an arc. */
+@Composable
+fun FanButton(item: FanItem, open: Boolean, index: Int, modifier: Modifier = Modifier) {
+    val t by animateFloatAsState(
+        targetValue = if (open) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = 340,
+            delayMillis = if (open) index * 50 else 0,
+            easing = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f)
+        )
+    )
+    if (t > 0.01f || open) {
+        val rad = Math.toRadians(item.angle.toDouble())
+        val dx = (104.0 * Math.cos(rad)).toFloat()
+        val dy = (104.0 * Math.sin(rad)).toFloat()
+        Column(
+            modifier
+                .offset { IntOffset((dx * t).dp.roundToPx(), (46f - dy * t).dp.roundToPx()) }
+                .graphicsLayer {
+                    alpha = t.coerceIn(0f, 1f)
+                    scaleX = 0.4f + 0.6f * t
+                    scaleY = 0.4f + 0.6f * t
+                }
+                .tap { item.onClick() },
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(item.color),
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(item.icon, Color.White, 26.dp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(item.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }

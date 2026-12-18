@@ -989,3 +989,96 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
         }
     }
 }
+
+// =====================================================
+// Add / edit a bill
+// =====================================================
+@Composable
+fun BillScreen(d: AppData, editing: Bill?, nav: Nav) {
+    val ctx = LocalContext.current
+    val pal = LocalPal.current
+    val cur = LocalCur.current
+    var name by remember { mutableStateOf(editing?.name ?: "") }
+    var amount by remember { mutableStateOf(if (editing != null) numText(editing.amount) else "") }
+    var due by remember { mutableStateOf(editing?.due ?: (System.currentTimeMillis() + 7 * DAY_MS)) }
+    var monthly by remember { mutableStateOf(editing?.monthly ?: true) }
+    var icon by remember { mutableStateOf(editing?.icon ?: "receipt") }
+    var accId by remember { mutableStateOf(editing?.accountId ?: d.accounts.first().id) }
+    val now = System.currentTimeMillis()
+
+    Page(if (editing == null) "Add bill" else "Edit bill", onBack = nav.back, bottom = 40.dp) {
+        GField(name, { name = it }, "Bill name (for example: Electricity)")
+        Spacer(Modifier.height(12.dp))
+        GField(
+            amount,
+            { v -> if (validAmount(v)) amount = v },
+            "Amount (" + cur.symbol.trim() + ")",
+            keyboard = KeyboardType.Decimal,
+            fontSize = 24
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("Due date: " + shortDate(due), color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Today", false) { due = now }
+            Chip("In 7 days", false) { due = now + 7 * DAY_MS }
+            Chip("In 15 days", false) { due = now + 15 * DAY_MS }
+            Chip("In 30 days", false) { due = now + 30 * DAY_MS }
+            Chip("Pick date", false) { pickDate(ctx, due) { due = it } }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Repeats", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Every month", monthly, Modifier.weight(1f)) { monthly = true }
+            Chip("One time", !monthly, Modifier.weight(1f)) { monthly = false }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Icon", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            categoryIconKeys.forEach { k ->
+                val on = k == icon
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .tap { icon = k }
+                        .clip(CircleShape)
+                        .background(if (on) Purple else pal.chip),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LIcon(iconFor(k), if (on) Color.White else pal.text, 22.dp)
+                }
+            }
+        }
+        if (d.accounts.size > 1) {
+            Spacer(Modifier.height(16.dp))
+            Text("Pay from", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                d.accounts.forEach { a ->
+                    Chip(a.name, a.id == accId, leading = { BankBadge(a.name, a.bank, a.color, 22.dp) }) { accId = a.id }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        GButton("Save bill", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
+            val a = amount.toDoubleOrNull()
+            if (name.isNotBlank() && a != null && a > 0) {
+                val bill = Bill(editing?.id ?: System.currentTimeMillis(), name.trim(), a, due, monthly, icon, accId)
+                val list = if (editing != null) d.bills.map { if (it.id == bill.id) bill else it } else d.bills + bill
+                nav.commit(d.copy(bills = list))
+                nav.back()
+            } else {
+                Toast.makeText(ctx, "Enter a name and an amount", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (editing != null) {
+            Spacer(Modifier.height(10.dp))
+            GButton("Delete bill", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
+                nav.commit(d.copy(bills = d.bills.filter { it.id != editing.id }))
+                nav.back()
+            }
+        }
+    }
+}

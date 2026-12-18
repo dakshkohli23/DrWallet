@@ -113,6 +113,15 @@ fun Modifier.glass(radius: Dp = 28.dp, tint: Color = Color.Transparent): Modifie
         .border(1.dp, Brush.linearGradient(listOf(pal.edgeA, pal.edgeB)), shape)
 }
 
+/** Translucent white surface for use on the coloured top section of Home. */
+fun Modifier.frost(radius: Dp = 24.dp, alpha: Float = 0.14f): Modifier {
+    val shape = RoundedCornerShape(radius)
+    return this
+        .clip(shape)
+        .background(Color.White.copy(alpha = alpha))
+        .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+}
+
 /** Press-and-release bounce. Put it first in the modifier chain. */
 @Composable
 fun Modifier.tap(onClick: () -> Unit): Modifier {

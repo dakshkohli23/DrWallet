@@ -33,13 +33,15 @@ private fun DrawScope.drawSeries(
     color: Color,
     progress: Float,
     padTop: Float,
-    selPos: Float
+    selPos: Float,
+    minV: Double = 0.0,
+    showMarker: Boolean = true
 ) {
     val n = vals.size
     val w = size.width
     val h = size.height
     val step = w / (n - 1)
-    fun yOf(v: Double): Float = h - (v / maxV * (h - padTop)).toFloat()
+    fun yOf(v: Double): Float = h - ((v - minV) / (maxV - minV) * (h - padTop)).toFloat()
 
     val line = Path()
     val fill = Path()
@@ -63,7 +65,7 @@ private fun DrawScope.drawSeries(
         drawPath(line, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
     }
 
-    if (progress > 0.98f) {
+    if (showMarker && progress > 0.98f) {
         val i0 = selPos.toInt().coerceIn(0, n - 1)
         val i1 = (i0 + 1).coerceAtMost(n - 1)
         val f = selPos - i0
@@ -205,6 +207,53 @@ fun FlowBars(labels: List<String>, inc: List<Double>, exp: List<Double>) {
                 Spacer(Modifier.height(6.dp))
                 Text(l, color = pal.muted, fontSize = 11.sp)
             }
+        }
+    }
+}
+
+/** This month (purple) against last month (grey), each point is the total balance at the end of that day. */
+@Composable
+fun TrendChart(a: List<Double>, b: List<Double>, animKey: Int, modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    val prog = remember(animKey) { Animatable(0f) }
+    LaunchedEffect(animKey) { prog.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+    val all = a + b
+    val lo0 = all.minOrNull() ?: 0.0
+    val hi0 = all.maxOrNull() ?: 1.0
+    val pad = maxOf((hi0 - lo0) * 0.12, 1.0)
+    val lo = lo0 - pad
+    val hi = hi0 + pad
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val padTop = 10.dp.toPx()
+        for (i in 0..3) {
+            val y = padTop + (h - padTop) * i / 3f
+            drawLine(pal.chip, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+        }
+        if (a.size >= 2 && b.size == a.size) {
+            drawSeries(b, hi, pal.muted, prog.value, padTop, (b.size - 1).toFloat(), lo, false)
+            drawSeries(a, hi, Purple, prog.value, padTop, (a.size - 1).toFloat(), lo, true)
+        }
+    }
+}
+
+@Composable
+fun ScoreGauge(score: Int, color: Color, modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    val prog = remember(score) { Animatable(0f) }
+    LaunchedEffect(score) { prog.animateTo(score / 100f, tween(1100, easing = FastOutSlowInEasing)) }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 12.dp.toPx()
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            val tl = Offset(stroke / 2f, stroke / 2f)
+            drawArc(pal.chip, 135f, 270f, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            drawArc(color, 135f, 270f * prog.value, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text((prog.value * 100).roundToInt().toString(), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+            Text("out of 100", color = pal.muted, fontSize = 10.sp)
         }
     }
 }

@@ -13,6 +13,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 const val DAY_MS = 24L * 60L * 60L * 1000L
@@ -186,6 +187,15 @@ data class SplitEntry(
     val date: Long,
     val settle: Boolean
 )
+data class Bill(
+    val id: Long,
+    val name: String,
+    val amount: Double,
+    val due: Long,
+    val monthly: Boolean,
+    val icon: String,
+    val accountId: Long
+)
 data class AppData(
     val accounts: List<Account>,
     val categories: List<Category>,
@@ -193,7 +203,8 @@ data class AppData(
     val goals: List<Goal>,
     val friends: List<Friend>,
     val splits: List<SplitEntry>,
-    val prefs: UserPrefs
+    val prefs: UserPrefs,
+    val bills: List<Bill> = emptyList()
 )
 
 val defaultCategories = listOf(
@@ -241,6 +252,12 @@ fun parseData(o: JSONObject): AppData {
             x.getLong("date"), x.optBoolean("settle", false)
         )
     }
+    val bills = (o.optJSONArray("bills") ?: JSONArray()).objs().map { x ->
+        Bill(
+            x.getLong("id"), x.getString("name"), x.getDouble("amount"), x.getLong("due"),
+            x.optBoolean("monthly", true), normCategoryIcon(x.optString("icon", "receipt"), "Bills"), x.optLong("account", 0L)
+        )
+    }
     val p = o.getJSONObject("prefs")
     if (accounts.isEmpty()) accounts.add(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE))
     if (cats.isEmpty()) cats.addAll(defaultCategories)
@@ -250,7 +267,8 @@ fun parseData(o: JSONObject): AppData {
         UserPrefs(
             p.getString("name"), normAvatar(p.optString("avatar", "user")), currencyOf(p.getString("currency")).code,
             p.getBoolean("dark"), p.optBoolean("hide", false)
-        )
+        ),
+        bills
     )
 }
 
@@ -281,6 +299,11 @@ fun toJson(d: AppData): JSONObject {
         for (y in x.shares) sh.put(JSONObject().put("p", y.person).put("a", y.amount))
         s.put(JSONObject().put("id", x.id).put("title", x.title).put("amount", x.amount).put("paidBy", x.paidBy).put("date", x.date).put("settle", x.settle).put("shares", sh))
     }
+    val bl = JSONArray()
+    for (x in d.bills) {
+        bl.put(JSONObject().put("id", x.id).put("name", x.name).put("amount", x.amount).put("due", x.due).put("monthly", x.monthly).put("icon", x.icon).put("account", x.accountId))
+    }
+    o.put("bills", bl)
     o.put("accounts", a)
     o.put("categories", c)
     o.put("txs", t)
@@ -485,10 +508,180 @@ fun buildAlerts(d: AppData, cur: Currency): List<String> {
             if (days in 0..7) out.add(g.name + " ends in " + days + " day(s)")
         }
     }
+    val today0 = dayStart(now)
+    for (bl in d.bills) {
+        val days = ((dayStart(bl.due) - today0) / DAY_MS).toInt()
+        if (days < 0) {
+            out.add(bl.name + " is overdue (" + formatMoney(bl.amount, cur) + ")")
+        } else if (days <= 3) {
+            out.add(bl.name + " is due " + (if (days == 0) "today" else "in " + days + " day(s)"))
+        }
+    }
     for (f in d.friends) {
         val bal = balanceWith(d, f.id)
         if (bal > 0.005) out.add(f.name + " owes you " + formatMoney(bal, cur))
         else if (bal < -0.005) out.add("You owe " + f.name + " " + formatMoney(-bal, cur))
     }
     return out
+}
+
+// =====================================================
+// Bills
+// =====================================================
+fun addMonths(t: Long, n: Int): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = t
+    c.add(Calendar.MONTH, n)
+    return c.timeInMillis
+}
+
+/** Records the bill as an expense and moves a monthly bill to next month (one-time bills are removed). */
+fun payBill(d: AppData, b: Bill): AppData {
+    val now = System.currentTimeMillis()
+    val accId = if (d.accounts.any { it.id == b.accountId }) b.accountId else d.accounts.first().id
+    val tx = Tx(now, "expense", b.amount, accId, "Bills", b.name, now, "")
+    val bills = if (b.monthly) d.bills.map { if (it.id == b.id) it.copy(due = addMonths(b.due, 1)) else it } else d.bills.filter { it.id != b.id }
+    return d.copy(txs = d.txs + tx, bills = bills)
+}
+
+// =====================================================
+// Balance trend (this month against the same days last month)
+// =====================================================
+fun balanceAt(d: AppData, upTo: Long): Double {
+    var b = d.accounts.sumOf { it.opening }
+    for (t in d.txs) {
+        if (t.date < upTo) {
+            if (t.type == "income") b += t.amount else if (t.type == "expense") b -= t.amount
+        }
+    }
+    return b
+}
+
+class Trend(val thisMonth: List<Double>, val lastMonth: List<Double>, val diff: Double, val pct: Double?)
+
+fun buildTrend(d: AppData): Trend {
+    val cur = monthBounds(0)
+    val prev = monthBounds(-1)
+    val prevDays = ((prev.second - prev.first) / DAY_MS).toInt().coerceAtLeast(1)
+    val elapsed = (((dayStart(System.currentTimeMillis()) - cur.first) / DAY_MS).toInt() + 1).coerceAtLeast(1)
+    val n = maxOf(elapsed, 2)
+    val a = mutableListOf<Double>()
+    val b = mutableListOf<Double>()
+    for (i in 0 until n) {
+        val dayA = minOf(i, elapsed - 1)
+        a.add(balanceAt(d, cur.first + (dayA + 1) * DAY_MS))
+        val dayB = minOf(i, prevDays - 1)
+        b.add(balanceAt(d, prev.first + (dayB + 1) * DAY_MS))
+    }
+    val nowBal = a.last()
+    val base = b[minOf(elapsed, prevDays) - 1]
+    val pct = if (abs(base) > 0.005) (nowBal - base) / abs(base) * 100.0 else null
+    return Trend(a, b, nowBal - base, pct)
+}
+
+// =====================================================
+// Financial health score (a simple in-app estimate, not a credit score)
+// =====================================================
+class HealthFactor(val name: String, val score: Int, val note: String)
+class Health(val score: Int, val label: String, val factors: List<HealthFactor>)
+
+fun buildHealth(d: AppData): Health {
+    val b = monthBounds(0)
+    val monthTx = d.txs.filter { it.date >= b.first && it.date < b.second }
+    val income = monthTx.filter { it.type == "income" }.sumOf { it.amount }
+    val spent = monthTx.filter { it.type == "expense" }.sumOf { it.amount }
+
+    val savings: Int
+    val savingsNote: String
+    if (income > 0) {
+        val rate = (income - spent) / income
+        savings = ((rate / 0.2) * 100).coerceIn(0.0, 100.0).roundToInt()
+        savingsNote = "Saving " + (rate * 100).roundToInt() + "% of income this month"
+    } else if (spent == 0.0) {
+        savings = 50
+        savingsNote = "Add income to measure this"
+    } else {
+        savings = 0
+        savingsNote = "Spending with no income recorded"
+    }
+
+    val budgeted = d.categories.filter { it.budget > 0 }
+    val within = budgeted.count { c ->
+        monthTx.filter { it.type == "expense" && it.category == c.name }.sumOf { it.amount } <= c.budget
+    }
+    val budgetScore = if (budgeted.isEmpty()) 60 else within * 100 / budgeted.size
+    val budgetNote = if (budgeted.isEmpty()) "Set budgets to improve this" else within.toString() + " of " + budgeted.size + " budgets on track"
+
+    var spent3 = 0.0
+    for (o in -2..0) {
+        val bb = monthBounds(o)
+        spent3 += sumTx(d.txs, "expense", bb.first, bb.second)
+    }
+    val avg = maxOf(spent3 / 3.0, spent)
+    val total = d.accounts.sumOf { balanceOf(d, it) }
+    val months = if (avg > 0) total / avg else 0.0
+    val cushion = if (avg <= 0) 60 else ((months / 3.0) * 100).coerceIn(0.0, 100.0).roundToInt()
+    val cushionNote = if (avg <= 0) "Add expenses to measure this" else "Covers about " + (Math.round(months * 10) / 10.0) + " months of spending"
+
+    val today0 = dayStart(System.currentTimeMillis())
+    val overdue = d.bills.count { dayStart(it.due) < today0 }
+    val billsScore = if (d.bills.isEmpty()) 80 else (100 - overdue * 40).coerceAtLeast(0)
+    val billsNote = if (d.bills.isEmpty()) "No bills added yet" else if (overdue == 0) "No overdue bills" else overdue.toString() + " overdue bill(s)"
+
+    val score = (savings * 0.35 + budgetScore * 0.25 + cushion * 0.25 + billsScore * 0.15).roundToInt()
+    val label = if (score >= 80) "Excellent" else if (score >= 60) "Good" else if (score >= 40) "Fair" else "Needs attention"
+    return Health(
+        score, label,
+        listOf(
+            HealthFactor("Savings rate", savings, savingsNote),
+            HealthFactor("Budget control", budgetScore, budgetNote),
+            HealthFactor("Cash cushion", cushion, cushionNote),
+            HealthFactor("Bills on time", billsScore, billsNote)
+        )
+    )
+}
+
+// =====================================================
+// Financial tips (rule based, from your own numbers)
+// =====================================================
+class Tip(val icon: Int, val title: String, val text: String)
+
+fun buildTips(d: AppData, h: Health, cur: Currency): List<Tip> {
+    val tips = mutableListOf<Tip>()
+    val b = monthBounds(0)
+    val exp = d.txs.filter { it.type == "expense" && it.date >= b.first && it.date < b.second }
+    val income = d.txs.filter { it.type == "income" && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+    val spent = exp.sumOf { it.amount }
+    val top = exp.groupBy { it.category }.map { Pair(it.key, it.value.sumOf { t -> t.amount }) }.maxByOrNull { it.second }
+
+    if (h.factors[0].score < 50 && income > 0) {
+        tips.add(Tip(R.drawable.lucide_banknote, "Pay yourself first", "Try to set aside about " + formatMoney(income * 0.2, cur) + " (20% of this month's income) as soon as it arrives."))
+    }
+    if (top != null && spent > 0 && top.second / spent > 0.4) {
+        tips.add(Tip(R.drawable.lucide_chart_pie, top.first + " is your biggest cost", top.first + " is " + (top.second / spent * 100).roundToInt() + "% of this month's spending. A budget for it can help."))
+    }
+    if (d.categories.none { it.budget > 0 }) {
+        tips.add(Tip(R.drawable.lucide_target, "Set a budget", "Pick one category and give it a monthly limit in Planning, then watch the bar."))
+    }
+    if (h.factors[2].score < 50) {
+        tips.add(Tip(R.drawable.lucide_shield, "Build a cushion", "Aim to keep about 3 months of spending in an easy-to-reach account."))
+    }
+    if (d.bills.any { dayStart(it.due) < dayStart(System.currentTimeMillis()) }) {
+        tips.add(Tip(R.drawable.lucide_receipt, "Clear overdue bills", "Paying late can mean extra charges. Tap Pay on an overdue bill to settle it."))
+    }
+    if (d.goals.isEmpty()) {
+        tips.add(Tip(R.drawable.lucide_target, "Save for something", "A goal with a deadline makes saving easier to stick to. Create one in Planning."))
+    }
+    val general = listOf(
+        Tip(R.drawable.lucide_lightbulb, "Try the 50/30/20 rule", "Roughly 50% of income for needs, 30% for wants and 20% for savings."),
+        Tip(R.drawable.lucide_wallet, "Record small spends too", "Tea, snacks and small payments add up. Logging them shows where money really goes."),
+        Tip(R.drawable.lucide_activity, "Review once a week", "Five minutes with Insights each week catches problems early.")
+    )
+    val day = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+    var i = 0
+    while (tips.size < 3 && i < general.size) {
+        tips.add(general[(day + i) % general.size])
+        i++
+    }
+    return tips.take(3)
 }
