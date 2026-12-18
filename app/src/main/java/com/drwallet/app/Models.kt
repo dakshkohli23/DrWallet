@@ -156,7 +156,7 @@ fun suggestBanks(name: String): List<BankInfo> {
 // =====================================================
 // Data model
 // =====================================================
-val accentChoices: List<Long> = listOf(0xFF8E60FF, 0xFFFFC43D, 0xFF2EC4B6, 0xFFFF6B7A, 0xFF4F8CFF, 0xFF34D399, 0xFFB388FF)
+val accentChoices: List<Long> = listOf(0xFF9B40DE, 0xFFFFD25E, 0xFF2EC4B6, 0xFFFF6B7A, 0xFF4F8CFF, 0xFF34D399, 0xFFB388FF)
 private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97, 0xFFFF6B7A, 0xFF4F8CFF)
 
 val categoryEmojis = listOf(
@@ -208,7 +208,7 @@ val defaultCategories = listOf(
 )
 
 fun defaultData() = AppData(
-    accounts = listOf(Account(1L, "Cash", "cash", "", 0.0, 0xFF8E60FF)),
+    accounts = listOf(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE)),
     categories = defaultCategories,
     txs = emptyList(),
     goals = emptyList(),
@@ -221,7 +221,8 @@ private fun JSONArray.objs(): List<JSONObject> = (0 until length()).map { getJSO
 
 fun parseData(o: JSONObject): AppData {
     val accounts = o.getJSONArray("accounts").objs().map { x ->
-        val color = if (x.has("colorHex")) x.getLong("colorHex") else legacyColors[x.optInt("color", 0) % legacyColors.size]
+        val rawColor = if (x.has("colorHex")) x.getLong("colorHex") else legacyColors[x.optInt("color", 0) % legacyColors.size]
+        val color = if (rawColor == 0xFF8E60FF) 0xFF9B40DE else rawColor
         Account(x.getLong("id"), x.getString("name"), x.optString("bank", ""), x.optString("last4", ""), x.getDouble("opening"), color)
     }.toMutableList()
     val cats = o.getJSONArray("categories").objs().map { x ->
@@ -246,7 +247,7 @@ fun parseData(o: JSONObject): AppData {
         )
     }
     val p = o.getJSONObject("prefs")
-    if (accounts.isEmpty()) accounts.add(Account(1L, "Cash", "cash", "", 0.0, 0xFF8E60FF))
+    if (accounts.isEmpty()) accounts.add(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE))
     if (cats.isEmpty()) cats.addAll(defaultCategories)
     if (cats.none { it.name == "Split" }) cats.add(Category("Split", "🤝", 0.0))
     return AppData(
@@ -460,4 +461,34 @@ fun loadBitmapFile(ctx: Context, name: String, max: Int): Bitmap? {
     } catch (e: Exception) {
         null
     }
+}
+
+fun buildAlerts(d: AppData, cur: Currency): List<String> {
+    val out = mutableListOf<String>()
+    val b = monthBounds(0)
+    for (c in d.categories) {
+        if (c.budget > 0) {
+            val spent = d.txs.filter { it.type == "expense" && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+            if (spent > c.budget) {
+                out.add(c.emoji + " " + c.name + " budget exceeded by " + formatMoney(spent - c.budget, cur))
+            } else if (spent >= c.budget * 0.8) {
+                out.add(c.emoji + " " + c.name + " budget is " + (spent / c.budget * 100).toInt() + "% used")
+            }
+        }
+    }
+    val now = System.currentTimeMillis()
+    for (g in d.goals) {
+        if (g.target > 0 && g.saved >= g.target) {
+            out.add("🎉 Goal reached: " + g.name)
+        } else if (g.deadline > 0) {
+            val days = ((g.deadline - now) / DAY_MS).toInt()
+            if (days in 0..7) out.add("⏰ " + g.name + " ends in " + days + " day(s)")
+        }
+    }
+    for (f in d.friends) {
+        val bal = balanceWith(d, f.id)
+        if (bal > 0.005) out.add(f.name + " owes you " + formatMoney(bal, cur))
+        else if (bal < -0.005) out.add("You owe " + f.name + " " + formatMoney(-bal, cur))
+    }
+    return out
 }

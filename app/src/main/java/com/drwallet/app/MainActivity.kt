@@ -83,6 +83,7 @@ class Nav(
     val openSplitAdd: () -> Unit,
     val openCurrency: () -> Unit,
     val openProfile: () -> Unit,
+    val scanReceipt: (String) -> Unit,
     val openPlan: (Int) -> Unit,
     val gotoTab: (Int) -> Unit,
     val back: () -> Unit,
@@ -104,6 +105,7 @@ fun App() {
     var editGoal by remember { mutableStateOf<Goal?>(null) }
     var friendId by remember { mutableStateOf(0L) }
     var planSeg by remember { mutableStateOf(0) }
+    var draftAttach by remember { mutableStateOf("") }
 
     fun goBack() {
         overlay = when (overlay) {
@@ -116,6 +118,7 @@ fun App() {
         openTx = { type, t ->
             txType = type
             editTx = t
+            draftAttach = ""
             menuOpen = false
             overlay = "tx"
         },
@@ -152,6 +155,13 @@ fun App() {
         },
         openCurrency = { overlay = "currency" },
         openProfile = { overlay = "profile" },
+        scanReceipt = { name ->
+            draftAttach = name
+            txType = "expense"
+            editTx = null
+            menuOpen = false
+            overlay = "tx"
+        },
         openPlan = { s ->
             planSeg = s
             tab = 3
@@ -219,7 +229,7 @@ fun App() {
                             "tab2" -> InsightsScreen(data, nav)
                             "tab3" -> PlanningScreen(data, nav, planSeg) { planSeg = it }
                             "profile" -> SettingsScreen(data, nav)
-                            "tx" -> TxScreen(data, txType, editTx, nav)
+                            "tx" -> TxScreen(data, txType, editTx, nav, draftAttach)
                             "bank" -> BankScreen(data, editAcc, nav)
                             "history" -> HistoryScreen(data, nav)
                             "goals" -> GoalsScreen(data, nav)
@@ -248,7 +258,7 @@ fun App() {
                     Column(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 104.dp),
+                            .padding(bottom = 118.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -319,68 +329,59 @@ fun NavBar(
     onFab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pal = LocalPal.current
     val rot by animateFloatAsState(
         targetValue = if (menuOpen) 135f else 0f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f)
     )
     Row(
         modifier
-            .padding(bottom = 14.dp)
-            .glass(40.dp, tint = pal.navTint)
-            .padding(6.dp)
-            .animateContentSize(),
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .glass(32.dp)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NavItem(0, R.drawable.lucide_house, "Home", tab, onTab)
-        NavItem(1, R.drawable.lucide_history, "Activity", tab, onTab)
+        NavItem(0, R.drawable.lucide_house, "Home", tab, onTab, Modifier.weight(1f))
+        NavItem(1, R.drawable.lucide_history, "Activity", tab, onTab, Modifier.weight(1f))
         Box(
             Modifier
-                .padding(horizontal = 4.dp)
-                .size(52.dp)
+                .padding(horizontal = 6.dp)
+                .width(84.dp)
+                .height(52.dp)
                 .tap(onFab)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(26.dp))
                 .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.graphicsLayer { rotationZ = rot }
-            ) {
+            Box(Modifier.graphicsLayer { rotationZ = rot }) {
                 LIcon(R.drawable.lucide_plus, Color.White, 26.dp)
             }
         }
-        NavItem(2, R.drawable.lucide_chart_pie, "Insights", tab, onTab)
-        NavItem(3, R.drawable.lucide_target, "Planning", tab, onTab)
+        NavItem(2, R.drawable.lucide_chart_pie, "Insights", tab, onTab, Modifier.weight(1f))
+        NavItem(3, R.drawable.lucide_target, "Planning", tab, onTab, Modifier.weight(1f))
     }
 }
 
 @Composable
-fun NavItem(index: Int, icon: Int, label: String, tab: Int, onTab: (Int) -> Unit) {
+fun NavItem(index: Int, icon: Int, label: String, tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
     val pal = LocalPal.current
     val selected = index == tab
-    val bgA by animateFloatAsState(targetValue = if (selected) 1f else 0f)
-    Row(
-        Modifier
-            .tap { onTab(index) }
-            .clip(RoundedCornerShape(50))
-            .background(Purple.copy(alpha = 0.85f * bgA))
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LIcon(icon, if (selected) Color.White else pal.text, 22.dp)
-        AnimatedVisibility(
-            visible = selected,
-            enter = fadeIn() + expandHorizontally(),
-            exit = fadeOut() + shrinkHorizontally()
-        ) {
-            Text(
-                label,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 6.dp)
-            )
+    val sc by animateFloatAsState(
+        targetValue = if (selected) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f)
+    )
+    val c = if (selected) pal.text else pal.muted
+    Column(modifier.tap { onTab(index) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.graphicsLayer { scaleX = sc; scaleY = sc }) {
+            LIcon(icon, c, 24.dp)
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            color = c,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }

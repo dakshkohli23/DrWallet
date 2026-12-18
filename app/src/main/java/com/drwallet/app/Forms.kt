@@ -59,7 +59,7 @@ private fun shortDate(t: Long): String = SimpleDateFormat("d MMM yyyy", Locale.g
 // Add / edit a transaction
 // =====================================================
 @Composable
-fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav) {
+fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: String = "") {
     val ctx = LocalContext.current
     val pal = LocalPal.current
     val cur = LocalCur.current
@@ -69,7 +69,7 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav) {
     var category by remember { mutableStateOf(editing?.category ?: (d.categories.firstOrNull()?.name ?: "Other")) }
     var note by remember { mutableStateOf(editing?.note ?: "") }
     var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
-    var attach by remember { mutableStateOf(editing?.attachment ?: "") }
+    var attach by remember { mutableStateOf(editing?.attachment ?: initialAttach) }
     var preview by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {

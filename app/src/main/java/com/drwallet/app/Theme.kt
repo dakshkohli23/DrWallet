@@ -31,16 +31,16 @@ import kotlinx.coroutines.delay
 // =====================================================
 // Colours
 // =====================================================
-val Purple = Color(0xFF8B5CF6)
-val PurpleLight = Color(0xFFA78BFA)
-val PurpleDeep = Color(0xFF7C4DEB)
+val Purple = Color(0xFF9B40DE)
+val PurpleLight = Color(0xFFB065EE)
+val PurpleDeep = Color(0xFF8A2FD0)
 val Lavender = Color(0xFFB9A0FF)
 val Red = Color(0xFFF06B78)
 val Green = Color(0xFF35D6A0)
-val Amber = Color(0xFFF5B84B)
+val Amber = Color(0xFFFFD25E)
 
 val chartColors = listOf(
-    Color(0xFF8B5CF6), Color(0xFF35D6A0), Color(0xFFF5B84B), Color(0xFFF06B78),
+    Color(0xFF9B40DE), Color(0xFF35D6A0), Color(0xFFFFD25E), Color(0xFFF06B78),
     Color(0xFF4F8CFF), Color(0xFFFF9F43), Color(0xFFB9A0FF), Color(0xFF2EC4B6)
 )
 
@@ -64,22 +64,22 @@ class Pal(
 
 val DarkPal = Pal(
     dark = true,
-    bg1 = Color(0xFF10121B), bg2 = Color(0xFF10121B),
-    glassTop = Color(0xFF191D2A), glassBottom = Color(0xFF191D2A),
-    edgeA = Color(0xFF262B3D), edgeB = Color(0xFF262B3D),
-    text = Color(0xFFF5F5FA), muted = Color(0xFF969BAE), chip = Color(0xFF232839),
-    dialog = Color(0xFF191D2A), navTint = Color.White.copy(alpha = 0.04f),
-    orb1 = Color(0xFF8B5CF6), orb2 = Color(0xFF35D6A0), orb3 = Color(0xFFF06B78)
+    bg1 = Color(0xFF060606), bg2 = Color(0xFF060606),
+    glassTop = Color(0xFF161616), glassBottom = Color(0xFF161616),
+    edgeA = Color(0xFF242424), edgeB = Color(0xFF242424),
+    text = Color(0xFFFFFFFF), muted = Color(0xFF8E8E93), chip = Color(0xFF0A0A0A),
+    dialog = Color(0xFF1C1C1E), navTint = Color.Transparent,
+    orb1 = Color(0xFF9B40DE), orb2 = Color(0xFF35D6A0), orb3 = Color(0xFFF06B78)
 )
 
 val LightPal = Pal(
     dark = false,
-    bg1 = Color(0xFFF3F4F9), bg2 = Color(0xFFF3F4F9),
+    bg1 = Color(0xFFEFEFEF), bg2 = Color(0xFFEFEFEF),
     glassTop = Color.White, glassBottom = Color.White,
-    edgeA = Color(0xFFE7E9F1), edgeB = Color(0xFFE7E9F1),
-    text = Color(0xFF15172B), muted = Color(0xFF6B7088), chip = Color(0xFFF0F1F7),
+    edgeA = Color(0xFFE4E4E4), edgeB = Color(0xFFE4E4E4),
+    text = Color(0xFF0A0A0A), muted = Color(0xFF8A8A8A), chip = Color(0xFFEFEFEF),
     dialog = Color.White, navTint = Color.Transparent,
-    orb1 = Color(0xFF8B5CF6), orb2 = Color(0xFF35D6A0), orb3 = Color(0xFFF06B78)
+    orb1 = Color(0xFF9B40DE), orb2 = Color(0xFF35D6A0), orb3 = Color(0xFFF06B78)
 )
 
 val LocalPal = compositionLocalOf { DarkPal }
