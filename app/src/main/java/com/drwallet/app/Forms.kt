@@ -110,12 +110,17 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
             Spacer(Modifier.height(18.dp))
             Text("Category", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
-            d.categories.chunked(3).forEach { row ->
+            d.categories.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { c ->
-                        Chip(c.emoji + " " + c.name, c.name == category, Modifier.weight(1f)) { category = c.name }
+                        Chip(
+                            c.name,
+                            c.name == category,
+                            Modifier.weight(1f),
+                            leading = { LIcon(iconFor(c.icon), if (c.name == category) Color.White else Purple, 18.dp) }
+                        ) { category = c.name }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -244,7 +249,7 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
         opening.toDoubleOrNull() ?: 0.0,
         eff
     )
-    val txCount = if (editing != null) d.txs.count { it.accountId == editing.id } else 0
+    val txCount = if (editing != null) d.txs.count { it.accountId == editing.id || it.toAccountId == editing.id } else 0
 
     Page(if (editing == null) "Add card or bank" else "Edit card or bank", onBack = nav.back, bottom = 40.dp) {
         AccountCard(preview, preview.opening, false, Modifier.fillMaxWidth()) {}
@@ -329,7 +334,7 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
             nav.commit(
                 d.copy(
                     accounts = d.accounts.filter { it.id != editing.id },
-                    txs = d.txs.filter { it.accountId != editing.id }
+                    txs = d.txs.filter { it.accountId != editing.id && it.toAccountId != editing.id }
                 )
             )
             nav.back()
@@ -409,7 +414,7 @@ fun GoalsBody(d: AppData, nav: Nav) {
                             .background(Color(g.color).copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(g.emoji, fontSize = 22.sp)
+                        LIcon(iconFor(g.icon), Color(g.color), 24.dp)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -431,7 +436,11 @@ fun GoalsBody(d: AppData, nav: Nav) {
                 ProgressBar(frac, Color(g.color), height = 12.dp)
                 Spacer(Modifier.height(8.dp))
                 if (done) {
-                    Text("🎉 Goal reached!", color = Green, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LIcon(R.drawable.lucide_check, Green, 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Goal reached", color = Green, fontWeight = FontWeight.Bold)
+                    }
                 } else if (g.deadline > 0 && daysLeft >= 0) {
                     val months = (daysLeft / 30).coerceAtLeast(1)
                     Text("Save " + fmt((g.target - g.saved) / months) + " a month to get there", color = pal.muted, fontSize = 12.sp)
@@ -478,7 +487,7 @@ fun GoalScreen(d: AppData, editing: Goal?, nav: Nav) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
     var name by remember { mutableStateOf(editing?.name ?: "") }
-    var emoji by remember { mutableStateOf(editing?.emoji ?: goalEmojis[0]) }
+    var icon by remember { mutableStateOf(editing?.icon ?: goalIconKeys[0]) }
     var target by remember { mutableStateOf(if (editing != null) numText(editing.target) else "") }
     var saved by remember { mutableStateOf(if (editing != null) numText(editing.saved) else "") }
     var deadline by remember { mutableStateOf(editing?.deadline ?: 0L) }
@@ -489,18 +498,17 @@ fun GoalScreen(d: AppData, editing: Goal?, nav: Nav) {
         Text("Icon", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            goalEmojis.forEach { e ->
-                val on = e == emoji
-                val sc by animateFloatAsState(targetValue = if (on) 1.15f else 1f, animationSpec = spring(dampingRatio = 0.5f))
+            goalIconKeys.forEach { k ->
+                val on = k == icon
                 Box(
                     Modifier
                         .size(46.dp)
-                        .tap { emoji = e }
+                        .tap { icon = k }
                         .clip(CircleShape)
-                        .background(if (on) Purple.copy(alpha = 0.45f) else pal.chip),
+                        .background(if (on) Purple else pal.chip),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(e, fontSize = (22 * sc).sp)
+                    LIcon(iconFor(k), if (on) Color.White else pal.text, 22.dp)
                 }
             }
         }
@@ -544,7 +552,7 @@ fun GoalScreen(d: AppData, editing: Goal?, nav: Nav) {
         GButton("Save goal", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
             val t = target.toDoubleOrNull() ?: 0.0
             if (name.isNotBlank() && t > 0) {
-                val g = Goal(editing?.id ?: System.currentTimeMillis(), name.trim(), emoji, t, saved.toDoubleOrNull() ?: 0.0, deadline, color)
+                val g = Goal(editing?.id ?: System.currentTimeMillis(), name.trim(), icon, t, saved.toDoubleOrNull() ?: 0.0, deadline, color)
                 val list = if (editing != null) d.goals.map { if (it.id == g.id) g else it } else d.goals + g
                 nav.commit(d.copy(goals = list))
                 nav.back()
@@ -869,6 +877,114 @@ fun CurrencyScreen(d: AppData, nav: Nav) {
                     }
                     if (on) LIcon(R.drawable.lucide_check, Purple, 20.dp)
                 }
+            }
+        }
+    }
+}
+
+// =====================================================
+// Account transfer (money moves between your own cards or banks)
+// =====================================================
+@Composable
+fun TransferScreen(d: AppData, editing: Tx?, nav: Nav) {
+    val pal = LocalPal.current
+    if (d.accounts.size < 2) {
+        Page("Account transfer", onBack = nav.back, bottom = 40.dp) {
+            Text("You need at least two cards or banks to move money between them.", color = pal.muted)
+            Spacer(Modifier.height(16.dp))
+            GButton("Add a card or bank", Modifier.fillMaxWidth(), R.drawable.lucide_plus) { nav.openBank(null) }
+        }
+    } else {
+        TransferForm(d, editing, nav)
+    }
+}
+
+@Composable
+fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
+    val ctx = LocalContext.current
+    val pal = LocalPal.current
+    val cur = LocalCur.current
+    var amount by remember { mutableStateOf(if (editing != null) numText(editing.amount) else "") }
+    var fromId by remember { mutableStateOf(editing?.accountId ?: d.accounts[0].id) }
+    var toId by remember { mutableStateOf(editing?.toAccountId ?: d.accounts[1].id) }
+    var note by remember { mutableStateOf(editing?.note ?: "") }
+    var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
+    val today = dayStart(System.currentTimeMillis())
+    val dd = dayStart(date)
+    val custom = dd != today && dd != today - DAY_MS
+    val from = d.accounts.firstOrNull { it.id == fromId }
+
+    Page(if (editing == null) "Account transfer" else "Edit transfer", onBack = nav.back, bottom = 40.dp) {
+        GField(
+            amount,
+            { v -> if (validAmount(v)) amount = v },
+            "Amount (" + cur.symbol.trim() + ")",
+            keyboard = KeyboardType.Decimal,
+            fontSize = 30
+        )
+        Spacer(Modifier.height(18.dp))
+        Text("From", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            d.accounts.forEach { a ->
+                Chip(a.name, a.id == fromId, leading = { BankBadge(a.name, a.bank, a.color, 22.dp) }) {
+                    fromId = a.id
+                    if (toId == a.id) toId = d.accounts.first { it.id != a.id }.id
+                }
+            }
+        }
+        if (from != null) {
+            Spacer(Modifier.height(6.dp))
+            Text("Available: " + fmt(balanceOf(d, from)), color = pal.muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            IconCircle(R.drawable.lucide_arrow_left_right, 44.dp) {
+                val t = fromId
+                fromId = toId
+                toId = t
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("To", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            d.accounts.forEach { a ->
+                Chip(a.name, a.id == toId, leading = { BankBadge(a.name, a.bank, a.color, 22.dp) }) {
+                    toId = a.id
+                    if (fromId == a.id) fromId = d.accounts.first { it.id != a.id }.id
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Date", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Today", dd == today, Modifier.weight(1f)) { date = System.currentTimeMillis() }
+            Chip("Yesterday", dd == today - DAY_MS, Modifier.weight(1f)) { date = System.currentTimeMillis() - DAY_MS }
+            Chip(if (custom) shortDate(date) else "Pick date", custom, Modifier.weight(1f)) {
+                pickDate(ctx, date) { date = it }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        GField(note, { note = it }, "Note (optional)")
+        Spacer(Modifier.height(24.dp))
+        GButton("Transfer", Modifier.fillMaxWidth(), R.drawable.lucide_arrow_left_right) {
+            val a = amount.toDoubleOrNull()
+            if (a != null && a > 0 && fromId != toId) {
+                val now = System.currentTimeMillis()
+                val tx = Tx(editing?.id ?: now, "transfer", a, fromId, "Transfer", note.trim(), date, "", toId)
+                nav.commit(d.copy(txs = d.txs.filter { it.id != tx.id } + tx))
+                nav.back()
+            } else {
+                Toast.makeText(ctx, "Enter an amount and two different accounts", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (editing != null) {
+            Spacer(Modifier.height(10.dp))
+            GButton("Delete", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
+                nav.commit(d.copy(txs = d.txs.filter { it.id != editing.id }))
+                nav.back()
             }
         }
     }

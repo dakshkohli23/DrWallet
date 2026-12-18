@@ -159,15 +159,9 @@ fun suggestBanks(name: String): List<BankInfo> {
 val accentChoices: List<Long> = listOf(0xFF9B40DE, 0xFFFFD25E, 0xFF2EC4B6, 0xFFFF6B7A, 0xFF4F8CFF, 0xFF34D399, 0xFFB388FF)
 private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97, 0xFFFF6B7A, 0xFF4F8CFF)
 
-val categoryEmojis = listOf(
-    "🍔", "☕", "🛒", "🚗", "✈️", "🏠", "💡", "📱", "🎬", "🎮", "💊", "🎓",
-    "👗", "🎁", "💼", "🏋️", "🐶", "🍕", "🧾", "📦", "💳", "🛠️", "⚽", "🎵"
-)
-val goalEmojis = listOf("🎯", "✈️", "🏠", "🚗", "💻", "📱", "💍", "🎓", "🏖️", "🛡️", "🎁", "💰")
-val avatarEmojis = listOf("🦊", "🐼", "🦁", "🐯", "🐸", "🦄", "🐙", "🐧", "🦉", "🐱", "🐶", "🚀")
 
 data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long)
-data class Category(val name: String, val emoji: String, val budget: Double)
+data class Category(val name: String, val icon: String, val budget: Double)
 data class Tx(
     val id: Long,
     val type: String,
@@ -176,10 +170,11 @@ data class Tx(
     val category: String,
     val note: String,
     val date: Long,
-    val attachment: String
+    val attachment: String,
+    val toAccountId: Long = 0L
 )
 data class UserPrefs(val name: String, val avatar: String, val currency: String, val dark: Boolean, val hideBalance: Boolean)
-data class Goal(val id: Long, val name: String, val emoji: String, val target: Double, val saved: Double, val deadline: Long, val color: Long)
+data class Goal(val id: Long, val name: String, val icon: String, val target: Double, val saved: Double, val deadline: Long, val color: Long)
 data class Friend(val id: Long, val name: String)
 data class Share(val person: Long, val amount: Double)
 data class SplitEntry(
@@ -202,9 +197,9 @@ data class AppData(
 )
 
 val defaultCategories = listOf(
-    Category("Food", "🍔", 0.0), Category("Travel", "✈️", 0.0), Category("Bills", "🧾", 0.0),
-    Category("Shopping", "🛍️", 0.0), Category("Health", "❤️", 0.0), Category("Rent", "🏠", 0.0),
-    Category("Split", "🤝", 0.0), Category("Other", "📦", 0.0)
+    Category("Food", "utensils", 0.0), Category("Travel", "plane", 0.0), Category("Bills", "lightbulb", 0.0),
+    Category("Shopping", "shopping_bag", 0.0), Category("Health", "heart_pulse", 0.0), Category("Rent", "house", 0.0),
+    Category("Split", "users", 0.0), Category("Other", "package", 0.0)
 )
 
 fun defaultData() = AppData(
@@ -214,7 +209,7 @@ fun defaultData() = AppData(
     goals = emptyList(),
     friends = emptyList(),
     splits = emptyList(),
-    prefs = UserPrefs("Friend", "🦊", "INR", true, false)
+    prefs = UserPrefs("Friend", "user", "INR", true, false)
 )
 
 private fun JSONArray.objs(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
@@ -226,17 +221,17 @@ fun parseData(o: JSONObject): AppData {
         Account(x.getLong("id"), x.getString("name"), x.optString("bank", ""), x.optString("last4", ""), x.getDouble("opening"), color)
     }.toMutableList()
     val cats = o.getJSONArray("categories").objs().map { x ->
-        Category(x.getString("name"), x.getString("emoji"), x.optDouble("budget", 0.0))
+        Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0))
     }.toMutableList()
     val txs = o.getJSONArray("txs").objs().map { x ->
         Tx(
             x.getLong("id"), x.getString("type"), x.getDouble("amount"),
             if (x.has("account")) x.getLong("account") else 1L,
-            x.getString("category"), x.optString("note", ""), x.getLong("date"), x.optString("att", "")
+            x.getString("category"), x.optString("note", ""), x.getLong("date"), x.optString("att", ""), x.optLong("to", 0L)
         )
     }
     val goals = (o.optJSONArray("goals") ?: JSONArray()).objs().map { x ->
-        Goal(x.getLong("id"), x.getString("name"), x.getString("emoji"), x.getDouble("target"), x.getDouble("saved"), x.optLong("deadline", 0L), x.optLong("color", 0xFF8E60FF))
+        Goal(x.getLong("id"), x.getString("name"), normGoalIcon(x.getString("emoji")), x.getDouble("target"), x.getDouble("saved"), x.optLong("deadline", 0L), x.optLong("color", 0xFF8E60FF))
     }
     val friends = (o.optJSONArray("friends") ?: JSONArray()).objs().map { x -> Friend(x.getLong("id"), x.getString("name")) }
     val splits = (o.optJSONArray("splits") ?: JSONArray()).objs().map { x ->
@@ -249,11 +244,11 @@ fun parseData(o: JSONObject): AppData {
     val p = o.getJSONObject("prefs")
     if (accounts.isEmpty()) accounts.add(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE))
     if (cats.isEmpty()) cats.addAll(defaultCategories)
-    if (cats.none { it.name == "Split" }) cats.add(Category("Split", "🤝", 0.0))
+    if (cats.none { it.name == "Split" }) cats.add(Category("Split", "users", 0.0))
     return AppData(
         accounts, cats, txs, goals, friends, splits,
         UserPrefs(
-            p.getString("name"), p.optString("avatar", "🦊"), currencyOf(p.getString("currency")).code,
+            p.getString("name"), normAvatar(p.optString("avatar", "user")), currencyOf(p.getString("currency")).code,
             p.getBoolean("dark"), p.optBoolean("hide", false)
         )
     )
@@ -266,17 +261,17 @@ fun toJson(d: AppData): JSONObject {
         a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color))
     }
     val c = JSONArray()
-    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.emoji).put("budget", x.budget))
+    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget))
     val t = JSONArray()
     for (x in d.txs) {
         t.put(
             JSONObject().put("id", x.id).put("type", x.type).put("amount", x.amount).put("account", x.accountId)
-                .put("category", x.category).put("note", x.note).put("date", x.date).put("att", x.attachment)
+                .put("category", x.category).put("note", x.note).put("date", x.date).put("att", x.attachment).put("to", x.toAccountId)
         )
     }
     val g = JSONArray()
     for (x in d.goals) {
-        g.put(JSONObject().put("id", x.id).put("name", x.name).put("emoji", x.emoji).put("target", x.target).put("saved", x.saved).put("deadline", x.deadline).put("color", x.color))
+        g.put(JSONObject().put("id", x.id).put("name", x.name).put("emoji", x.icon).put("target", x.target).put("saved", x.saved).put("deadline", x.deadline).put("color", x.color))
     }
     val f = JSONArray()
     for (x in d.friends) f.put(JSONObject().put("id", x.id).put("name", x.name))
@@ -315,7 +310,10 @@ fun saveData(ctx: Context, d: AppData) {
 fun balanceOf(d: AppData, a: Account): Double {
     var b = a.opening
     for (t in d.txs) {
-        if (t.accountId == a.id) {
+        if (t.type == "transfer") {
+            if (t.accountId == a.id) b -= t.amount
+            if (t.toAccountId == a.id) b += t.amount
+        } else if (t.accountId == a.id) {
             if (t.type == "income") b += t.amount else b -= t.amount
         }
     }
@@ -421,8 +419,10 @@ fun numText(d: Double): String = if (d % 1.0 == 0.0) d.toLong().toString() else 
 
 fun validAmount(v: String): Boolean = v.all { it.isDigit() || it == '.' } && v.count { it == '.' } <= 1
 
-fun txEmoji(d: AppData, t: Tx): String =
-    if (t.type == "income") "💰" else (d.categories.firstOrNull { it.name == t.category }?.emoji ?: "📦")
+fun txIcon(d: AppData, t: Tx): Int =
+    if (t.type == "income") R.drawable.lucide_banknote
+    else if (t.type == "transfer") R.drawable.lucide_arrow_left_right
+    else iconFor(d.categories.firstOrNull { it.name == t.category }?.icon ?: "package")
 
 fun mask(a: Account): String = if (a.last4.isBlank()) "" else "•••• " + a.last4
 
@@ -470,19 +470,19 @@ fun buildAlerts(d: AppData, cur: Currency): List<String> {
         if (c.budget > 0) {
             val spent = d.txs.filter { it.type == "expense" && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
             if (spent > c.budget) {
-                out.add(c.emoji + " " + c.name + " budget exceeded by " + formatMoney(spent - c.budget, cur))
+                out.add(c.name + " budget exceeded by " + formatMoney(spent - c.budget, cur))
             } else if (spent >= c.budget * 0.8) {
-                out.add(c.emoji + " " + c.name + " budget is " + (spent / c.budget * 100).toInt() + "% used")
+                out.add(c.name + " budget is " + (spent / c.budget * 100).toInt() + "% used")
             }
         }
     }
     val now = System.currentTimeMillis()
     for (g in d.goals) {
         if (g.target > 0 && g.saved >= g.target) {
-            out.add("🎉 Goal reached: " + g.name)
+            out.add("Goal reached: " + g.name)
         } else if (g.deadline > 0) {
             val days = ((g.deadline - now) / DAY_MS).toInt()
-            if (days in 0..7) out.add("⏰ " + g.name + " ends in " + days + " day(s)")
+            if (days in 0..7) out.add(g.name + " ends in " + days + " day(s)")
         }
     }
     for (f in d.friends) {

@@ -83,6 +83,7 @@ class Nav(
     val openSplitAdd: () -> Unit,
     val openCurrency: () -> Unit,
     val openProfile: () -> Unit,
+    val openTransfer: () -> Unit,
     val scanReceipt: (String) -> Unit,
     val openPlan: (Int) -> Unit,
     val gotoTab: (Int) -> Unit,
@@ -120,7 +121,12 @@ fun App() {
             editTx = t
             draftAttach = ""
             menuOpen = false
-            overlay = "tx"
+            overlay = if (type == "transfer" || t?.type == "transfer") "transfer" else "tx"
+        },
+        openTransfer = {
+            editTx = null
+            menuOpen = false
+            overlay = "transfer"
         },
         openBank = { a ->
             editAcc = a
@@ -192,11 +198,9 @@ fun App() {
     }
 
     val menuItems = listOf(
-        MenuItem("Add card or bank", R.drawable.lucide_landmark) { nav.openBank(null) },
-        MenuItem("Split a bill", R.drawable.lucide_users) { nav.openSplitAdd() },
-        MenuItem("New goal", R.drawable.lucide_target) { nav.openGoal(null) },
-        MenuItem("Add income", R.drawable.lucide_arrow_down_left) { nav.openTx("income", null) },
-        MenuItem("Add expense", R.drawable.lucide_arrow_up_right) { nav.openTx("expense", null) }
+        MenuItem("Add Income", R.drawable.lucide_arrow_down_left) { nav.openTx("income", null) },
+        MenuItem("Add Expense", R.drawable.lucide_arrow_up_right) { nav.openTx("expense", null) },
+        MenuItem("Account Transfer", R.drawable.lucide_arrow_left_right) { nav.openTransfer() }
     )
 
     CompositionLocalProvider(LocalPal provides pal, LocalCur provides cur) {
@@ -230,6 +234,7 @@ fun App() {
                             "tab3" -> PlanningScreen(data, nav, planSeg) { planSeg = it }
                             "profile" -> SettingsScreen(data, nav)
                             "tx" -> TxScreen(data, txType, editTx, nav, draftAttach)
+                            "transfer" -> TransferScreen(data, editTx, nav)
                             "bank" -> BankScreen(data, editAcc, nav)
                             "history" -> HistoryScreen(data, nav)
                             "goals" -> GoalsScreen(data, nav)
@@ -329,36 +334,55 @@ fun NavBar(
     onFab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pal = LocalPal.current
     val rot by animateFloatAsState(
         targetValue = if (menuOpen) 135f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f)
+        animationSpec = tween(350, easing = FastOutSlowInEasing)
     )
-    Row(
+    Box(
         modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-            .glass(32.dp)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        NavItem(0, R.drawable.lucide_house, "Home", tab, onTab, Modifier.weight(1f))
-        NavItem(1, R.drawable.lucide_history, "Activity", tab, onTab, Modifier.weight(1f))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 28.dp)
+                .glass(32.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavItem(0, R.drawable.lucide_house, "Home", tab, onTab, Modifier.weight(1f))
+            NavItem(1, R.drawable.lucide_history, "Activity", tab, onTab, Modifier.weight(1f))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    if (menuOpen) "Close" else "Create",
+                    color = pal.muted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+            NavItem(2, R.drawable.lucide_chart_pie, "Insights", tab, onTab, Modifier.weight(1f))
+            NavItem(3, R.drawable.lucide_target, "Planning", tab, onTab, Modifier.weight(1f))
+        }
         Box(
             Modifier
-                .padding(horizontal = 6.dp)
-                .width(84.dp)
-                .height(52.dp)
+                .align(Alignment.TopCenter)
+                .size(64.dp)
                 .tap(onFab)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(CircleShape)
+                .background(pal.glassTop)
+                .padding(5.dp)
+                .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.graphicsLayer { rotationZ = rot }) {
-                LIcon(R.drawable.lucide_plus, Color.White, 26.dp)
+                LIcon(R.drawable.lucide_plus, Color.White, 28.dp)
             }
         }
-        NavItem(2, R.drawable.lucide_chart_pie, "Insights", tab, onTab, Modifier.weight(1f))
-        NavItem(3, R.drawable.lucide_target, "Planning", tab, onTab, Modifier.weight(1f))
     }
 }
 

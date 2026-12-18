@@ -48,8 +48,13 @@ private const val DOTS = "••••••"
 @Composable
 fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val pal = LocalPal.current
+    val isTransfer = t.type == "transfer"
     val title = if (t.note.isBlank()) t.category else t.note
-    val sub = SimpleDateFormat("d MMM yyyy · hh:mm a", Locale.getDefault()).format(Date(t.date))
+    val when0 = SimpleDateFormat("d MMM yyyy · hh:mm a", Locale.getDefault()).format(Date(t.date))
+    val fromName = d.accounts.firstOrNull { it.id == t.accountId }?.name ?: "?"
+    val toName = d.accounts.firstOrNull { it.id == t.toAccountId }?.name ?: "?"
+    val sub = if (isTransfer) fromName + " to " + toName + " · " + when0 else when0
+    val iconTint = if (t.type == "income") Green else if (isTransfer) Purple else pal.text
     Row(
         modifier
             .fillMaxWidth()
@@ -64,7 +69,7 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, onClick: () -> Unit)
                 .background(pal.chip),
             contentAlignment = Alignment.Center
         ) {
-            Text(txEmoji(d, t), fontSize = 20.sp)
+            LIcon(txIcon(d, t), iconTint, 22.dp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -82,11 +87,13 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, onClick: () -> Unit)
                     LIcon(R.drawable.lucide_paperclip, pal.muted, 14.dp)
                 }
             }
-            Text(sub, color = pal.muted, fontSize = 11.sp)
+            Text(sub, color = pal.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         if (t.type == "income") {
             Text("+" + fmt(t.amount), color = Green, fontWeight = FontWeight.Bold)
+        } else if (isTransfer) {
+            Text(fmt(t.amount), color = Purple, fontWeight = FontWeight.Bold)
         } else {
             Text("-" + fmt(t.amount), color = pal.text, fontWeight = FontWeight.Bold)
         }
@@ -247,7 +254,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                         .glass(26.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(d.prefs.avatar, fontSize = 26.sp)
+                    LIcon(iconFor(d.prefs.avatar), Purple, 26.dp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -465,7 +472,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                     .background(Color(g.color).copy(alpha = 0.25f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(g.emoji, fontSize = 20.sp)
+                                LIcon(iconFor(g.icon), Color(g.color), 22.dp)
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -664,7 +671,7 @@ private fun sumAcc(d: AppData, a: Account, type: String, from: Long, to: Long): 
 @Composable
 fun CategoriesPane(d: AppData, nav: Nav) {
     val pal = LocalPal.current
-    var emoji by remember { mutableStateOf(categoryEmojis[0]) }
+    var icon by remember { mutableStateOf(categoryIconKeys[0]) }
     var name by remember { mutableStateOf("") }
     val b = monthBounds(0)
 
@@ -678,18 +685,17 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             SectionTitle("New category")
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                categoryEmojis.forEach { e ->
-                    val on = e == emoji
-                    val sc by animateFloatAsState(targetValue = if (on) 1.15f else 1f, animationSpec = spring(dampingRatio = 0.5f))
+                categoryIconKeys.forEach { k ->
+                    val on = k == icon
                     Box(
                         Modifier
-                            .size(44.dp)
-                            .tap { emoji = e }
+                            .size(46.dp)
+                            .tap { icon = k }
                             .clip(CircleShape)
-                            .background(if (on) Purple.copy(alpha = 0.45f) else pal.chip),
+                            .background(if (on) Purple else pal.chip),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(e, fontSize = (22 * sc).sp)
+                        LIcon(iconFor(k), if (on) Color.White else pal.text, 22.dp)
                     }
                 }
             }
@@ -699,7 +705,7 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             GButton("Add category", Modifier.fillMaxWidth(), R.drawable.lucide_plus) {
                 val n = name.trim()
                 if (n.isNotEmpty() && d.categories.none { it.name.equals(n, ignoreCase = true) }) {
-                    nav.commit(d.copy(categories = d.categories + Category(n, emoji, 0.0)))
+                    nav.commit(d.copy(categories = d.categories + Category(n, icon, 0.0)))
                     name = ""
                 }
             }
@@ -722,7 +728,7 @@ fun CategoriesPane(d: AppData, nav: Nav) {
                         .background(pal.chip),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(c.emoji, fontSize = 20.sp)
+                    LIcon(iconFor(c.icon), Purple, 22.dp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -833,7 +839,7 @@ fun SpendingPane(d: AppData, off: Int) {
             Spacer(Modifier.height(12.dp))
             if (byCat.isEmpty()) Text("No expenses in this month.", color = pal.muted)
             byCat.forEachIndexed { i, p ->
-                val emoji = d.categories.firstOrNull { it.name == p.first }?.emoji ?: "📦"
+                val catIcon = d.categories.firstOrNull { it.name == p.first }?.icon ?: "package"
                 val pv = prevMap[p.first] ?: 0.0
                 val deltaText = if (pv > 0) {
                     val dl = ((p.second - pv) / pv * 100).roundToInt()
@@ -844,7 +850,11 @@ fun SpendingPane(d: AppData, off: Int) {
                 val up = pv > 0 && p.second > pv
                 Column(Modifier.padding(vertical = 7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(emoji + " " + p.first, color = pal.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            LIcon(iconFor(catIcon), Purple, 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(p.first, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                         Text(deltaText, color = if (up) Red else Green, fontSize = 12.sp)
                         Spacer(Modifier.width(10.dp))
                         Text(fmt(p.second), color = pal.text, fontWeight = FontWeight.Bold)
@@ -950,7 +960,11 @@ fun BudgetsPane(d: AppData, off: Int, nav: Nav) {
                     .padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.emoji + " " + c.name, color = pal.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        LIcon(iconFor(c.icon), Purple, 20.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                     if (c.budget > 0) {
                         Text(fmt(spent) + " / " + fmt(c.budget), color = pal.muted, fontSize = 12.sp)
                     } else {
@@ -1012,7 +1026,7 @@ fun SettingsScreen(d: AppData, nav: Nav) {
                         .background(Purple.copy(alpha = 0.3f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(d.prefs.avatar, fontSize = 32.sp)
+                    LIcon(iconFor(d.prefs.avatar), Purple, 32.dp)
                 }
                 Spacer(Modifier.width(14.dp))
                 GField(d.prefs.name, { v -> nav.commit(d.copy(prefs = d.prefs.copy(name = v.take(20)))) }, "Your name", Modifier.weight(1f))
@@ -1021,18 +1035,17 @@ fun SettingsScreen(d: AppData, nav: Nav) {
             Text("Choose an icon", color = pal.muted, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                avatarEmojis.forEach { e ->
-                    val on = e == d.prefs.avatar
-                    val sc by animateFloatAsState(targetValue = if (on) 1.18f else 1f, animationSpec = spring(dampingRatio = 0.5f))
+                avatarIconKeys.forEach { k ->
+                    val on = k == d.prefs.avatar
                     Box(
                         Modifier
                             .size(46.dp)
-                            .tap { nav.commit(d.copy(prefs = d.prefs.copy(avatar = e))) }
+                            .tap { nav.commit(d.copy(prefs = d.prefs.copy(avatar = k))) }
                             .clip(CircleShape)
-                            .background(if (on) Purple.copy(alpha = 0.45f) else pal.chip),
+                            .background(if (on) Purple else pal.chip),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(e, fontSize = (22 * sc).sp)
+                        LIcon(iconFor(k), if (on) Color.White else pal.text, 22.dp)
                     }
                 }
             }
@@ -1158,56 +1171,46 @@ fun BalanceHeader(total: Double, hide: Boolean, cur: Currency, onEye: () -> Unit
 
 @Composable
 fun IncomeExpenseTabs(sel: Int, income: String, expense: String, onSel: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MoneyTile("Money In", income, R.drawable.lucide_arrow_down_left, Green, sel == 0, Modifier.weight(1f)) { onSel(0) }
+        MoneyTile("Money Out", expense, R.drawable.lucide_arrow_up_right, Red, sel == 1, Modifier.weight(1f)) { onSel(1) }
+    }
+}
+
+@Composable
+fun MoneyTile(
+    label: String,
+    value: String,
+    icon: Int,
+    tint: Color,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
     val pal = LocalPal.current
-    val tabs = listOf(
-        Triple("Income", income, R.drawable.lucide_arrow_down_left),
-        Triple("Expense", expense, R.drawable.lucide_arrow_up_right)
-    )
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .glass(28.dp)
-            .padding(5.dp)
+    val a by animateFloatAsState(targetValue = if (selected) 1f else 0f, animationSpec = tween(250))
+    Column(
+        modifier
+            .tap(onClick)
+            .glass(24.dp, tint = Purple.copy(alpha = 0.10f * a))
+            .border(1.5.dp, Purple.copy(alpha = a), RoundedCornerShape(24.dp))
+            .padding(16.dp)
     ) {
-        val w = maxWidth / 2
-        val off by animateDpAsState(
-            targetValue = w * sel,
-            animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f)
-        )
-        Box(
-            Modifier
-                .offset(x = off)
-                .width(w)
-                .height(60.dp)
-                .clip(RoundedCornerShape(23.dp))
-                .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep)))
-        )
-        Row(Modifier.fillMaxWidth()) {
-            tabs.forEachIndexed { i, t ->
-                val on = i == sel
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .height(60.dp)
-                        .noRipple { onSel(i) },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    LIcon(t.third, if (on) Color.White else (if (i == 0) Green else Red), 20.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(t.first, color = if (on) Color.White.copy(alpha = 0.85f) else pal.muted, fontSize = 12.sp)
-                        Text(
-                            t.second,
-                            color = if (on) Color.White else pal.text,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            maxLines = 1
-                        )
-                    }
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(icon, tint, 18.dp)
             }
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = pal.muted, fontSize = 13.sp)
         }
+        Spacer(Modifier.height(12.dp))
+        Text(value, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1)
     }
 }
 
