@@ -219,7 +219,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                 Box(
                     Modifier
                         .size(48.dp)
-                        .tap { nav.gotoTab(3) }
+                        .tap { nav.openProfile() }
                         .glass(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -299,7 +299,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
         // ----- cards -----
         Reveal(2) {
             Column {
-                SectionTitle("My cards", "Manage") { nav.gotoTab(1) }
+                SectionTitle("My cards", "Manage") { nav.openPlan(3) }
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(d.accounts) { a ->
@@ -536,8 +536,13 @@ fun HomeScreen(d: AppData, nav: Nav) {
 // =====================================================
 @Composable
 fun WalletsScreen(d: AppData, nav: Nav) {
+    Page("Wallets") { WalletsBody(d, nav) }
+}
+
+@Composable
+fun WalletsBody(d: AppData, nav: Nav) {
     var seg by remember { mutableStateOf(0) }
-    Page("Wallets") {
+    Column {
         Segmented(listOf("Cards", "Categories"), seg) { seg = it }
         Spacer(Modifier.height(16.dp))
         AnimatedContent(
@@ -545,6 +550,28 @@ fun WalletsScreen(d: AppData, nav: Nav) {
             transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(120)) }
         ) { s ->
             if (s == 0) CardsPane(d, nav) else CategoriesPane(d, nav)
+        }
+    }
+}
+
+// =====================================================
+// PLANNING tab: budgets, goals, split, wallets
+// =====================================================
+@Composable
+fun PlanningScreen(d: AppData, nav: Nav, seg: Int, onSeg: (Int) -> Unit) {
+    Page("Planning") {
+        Segmented(listOf("Budgets", "Goals", "Split", "Wallets"), seg) { onSeg(it) }
+        Spacer(Modifier.height(16.dp))
+        AnimatedContent(
+            targetState = seg,
+            transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(120)) }
+        ) { s ->
+            when (s) {
+                0 -> BudgetsPane(d, 0, nav)
+                1 -> GoalsBody(d, nav)
+                2 -> SplitsBody(d, nav)
+                else -> WalletsBody(d, nav)
+            }
         }
     }
 }
@@ -743,7 +770,7 @@ fun InsightsScreen(d: AppData, nav: Nav) {
     val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(bounds.first))
 
     Page("Insights") {
-        Segmented(listOf("Spending", "Cash flow", "Budgets"), seg) { seg = it }
+        Segmented(listOf("Spending", "Cash flow"), seg) { seg = it }
         Spacer(Modifier.height(14.dp))
         if (seg != 1) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -985,7 +1012,7 @@ fun SettingsScreen(d: AppData, nav: Nav) {
     val ctx = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
 
-    Page("Profile") {
+    Page("Profile", onBack = nav.back, bottom = 40.dp) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1061,7 +1088,7 @@ fun SettingsScreen(d: AppData, nav: Nav) {
         ) {
             SectionTitle("Appearance")
             Spacer(Modifier.height(10.dp))
-            Segmented(listOf("Dark glass", "Light glass"), if (d.prefs.dark) 0 else 1) {
+            Segmented(listOf("Dark", "Light"), if (d.prefs.dark) 0 else 1) {
                 nav.commit(d.copy(prefs = d.prefs.copy(dark = it == 0)))
             }
         }

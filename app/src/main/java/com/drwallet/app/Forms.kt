@@ -343,7 +343,7 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
 // History
 // =====================================================
 @Composable
-fun HistoryScreen(d: AppData, nav: Nav) {
+fun HistoryScreen(d: AppData, nav: Nav, asTab: Boolean = false) {
     val pal = LocalPal.current
     var filter by remember { mutableStateOf(0) }
     var q by remember { mutableStateOf("") }
@@ -351,7 +351,7 @@ fun HistoryScreen(d: AppData, nav: Nav) {
         (filter == 0 || (filter == 1 && it.type == "expense") || (filter == 2 && it.type == "income")) &&
             (q.isBlank() || it.note.contains(q, ignoreCase = true) || it.category.contains(q, ignoreCase = true))
     }
-    Page("History", onBack = nav.back, bottom = 40.dp) {
+    Page(if (asTab) "Activity" else "History", onBack = if (asTab) null else nav.back, bottom = if (asTab) 130.dp else 40.dp) {
         GField(q, { q = it }, "Search note or category")
         Spacer(Modifier.height(10.dp))
         Segmented(listOf("All", "Expenses", "Income"), filter) { filter = it }
@@ -375,12 +375,17 @@ fun HistoryScreen(d: AppData, nav: Nav) {
 // =====================================================
 @Composable
 fun GoalsScreen(d: AppData, nav: Nav) {
+    Page("Goals", onBack = nav.back, bottom = 40.dp) { GoalsBody(d, nav) }
+}
+
+@Composable
+fun GoalsBody(d: AppData, nav: Nav) {
     val pal = LocalPal.current
     var addFor by remember { mutableStateOf<Goal?>(null) }
     var amt by remember { mutableStateOf("") }
     val now = System.currentTimeMillis()
 
-    Page("Goals", onBack = nav.back, bottom = 40.dp) {
+    Column {
         if (d.goals.isEmpty()) {
             Text("No goals yet. Pick something to save for.", color = pal.muted)
             Spacer(Modifier.height(14.dp))
@@ -562,12 +567,17 @@ fun GoalScreen(d: AppData, editing: Goal?, nav: Nav) {
 // =====================================================
 @Composable
 fun SplitsScreen(d: AppData, nav: Nav) {
+    Page("Split", onBack = nav.back, bottom = 40.dp) { SplitsBody(d, nav) }
+}
+
+@Composable
+fun SplitsBody(d: AppData, nav: Nav) {
     val pal = LocalPal.current
     var newName by remember { mutableStateOf("") }
     val owed = d.friends.map { balanceWith(d, it.id) }.filter { it > 0 }.sum()
     val owe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
 
-    Page("Split", onBack = nav.back, bottom = 40.dp) {
+    Column {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("You are owed", fmt(owed), Modifier.weight(1f), Green)
             StatTile("You owe", fmt(owe), Modifier.weight(1f), Red)

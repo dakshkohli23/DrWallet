@@ -82,6 +82,8 @@ class Nav(
     val openFriend: (Long) -> Unit,
     val openSplitAdd: () -> Unit,
     val openCurrency: () -> Unit,
+    val openProfile: () -> Unit,
+    val openPlan: (Int) -> Unit,
     val gotoTab: (Int) -> Unit,
     val back: () -> Unit,
     val commit: (AppData) -> Unit
@@ -101,11 +103,11 @@ fun App() {
     var editAcc by remember { mutableStateOf<Account?>(null) }
     var editGoal by remember { mutableStateOf<Goal?>(null) }
     var friendId by remember { mutableStateOf(0L) }
+    var planSeg by remember { mutableStateOf(0) }
 
     fun goBack() {
         overlay = when (overlay) {
-            "friend", "splitadd" -> "splits"
-            "goal" -> "goals"
+            "currency" -> "profile"
             else -> ""
         }
     }
@@ -123,13 +125,23 @@ fun App() {
             overlay = "bank"
         },
         openHistory = { overlay = "history" },
-        openGoals = { overlay = "goals" },
+        openGoals = {
+            planSeg = 1
+            tab = 3
+            menuOpen = false
+            overlay = ""
+        },
         openGoal = { g ->
             editGoal = g
             menuOpen = false
             overlay = "goal"
         },
-        openSplits = { overlay = "splits" },
+        openSplits = {
+            planSeg = 2
+            tab = 3
+            menuOpen = false
+            overlay = ""
+        },
         openFriend = { id ->
             friendId = id
             overlay = "friend"
@@ -139,6 +151,12 @@ fun App() {
             overlay = "splitadd"
         },
         openCurrency = { overlay = "currency" },
+        openProfile = { overlay = "profile" },
+        openPlan = { s ->
+            planSeg = s
+            tab = 3
+            overlay = ""
+        },
         gotoTab = { t ->
             tab = t
             overlay = ""
@@ -197,9 +215,10 @@ fun App() {
                     ) { k ->
                         when (k) {
                             "tab0" -> HomeScreen(data, nav)
-                            "tab1" -> WalletsScreen(data, nav)
+                            "tab1" -> HistoryScreen(data, nav, true)
                             "tab2" -> InsightsScreen(data, nav)
-                            "tab3" -> SettingsScreen(data, nav)
+                            "tab3" -> PlanningScreen(data, nav, planSeg) { planSeg = it }
+                            "profile" -> SettingsScreen(data, nav)
                             "tx" -> TxScreen(data, txType, editTx, nav)
                             "bank" -> BankScreen(data, editAcc, nav)
                             "history" -> HistoryScreen(data, nav)
@@ -258,7 +277,7 @@ fun App() {
                                         Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(Brush.linearGradient(listOf(Color(0xFF9E78FF), PurpleDeep))),
+                                            .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         LIcon(m.icon, Color.White, 20.dp)
@@ -314,14 +333,14 @@ fun NavBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         NavItem(0, R.drawable.lucide_house, "Home", tab, onTab)
-        NavItem(1, R.drawable.lucide_wallet, "Wallets", tab, onTab)
+        NavItem(1, R.drawable.lucide_history, "Activity", tab, onTab)
         Box(
             Modifier
                 .padding(horizontal = 4.dp)
                 .size(52.dp)
                 .tap(onFab)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFF9E78FF), PurpleDeep))),
+                .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -331,7 +350,7 @@ fun NavBar(
             }
         }
         NavItem(2, R.drawable.lucide_chart_pie, "Insights", tab, onTab)
-        NavItem(3, R.drawable.lucide_user, "Profile", tab, onTab)
+        NavItem(3, R.drawable.lucide_target, "Planning", tab, onTab)
     }
 }
 

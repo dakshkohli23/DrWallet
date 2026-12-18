@@ -31,15 +31,17 @@ import kotlinx.coroutines.delay
 // =====================================================
 // Colours
 // =====================================================
-val Purple = Color(0xFF8E60FF)
-val PurpleDeep = Color(0xFF6C4DFF)
-val Red = Color(0xFFFF6B7A)
-val Green = Color(0xFF34D399)
-val Amber = Color(0xFFFFC43D)
+val Purple = Color(0xFF8B5CF6)
+val PurpleLight = Color(0xFFA78BFA)
+val PurpleDeep = Color(0xFF7C4DEB)
+val Lavender = Color(0xFFB9A0FF)
+val Red = Color(0xFFF06B78)
+val Green = Color(0xFF35D6A0)
+val Amber = Color(0xFFF5B84B)
 
 val chartColors = listOf(
-    Color(0xFF8E60FF), Color(0xFF2EC4B6), Color(0xFFFFC43D), Color(0xFFFF6B7A),
-    Color(0xFF4F8CFF), Color(0xFFFF9F43), Color(0xFFB388FF), Color(0xFF34D399)
+    Color(0xFF8B5CF6), Color(0xFF35D6A0), Color(0xFFF5B84B), Color(0xFFF06B78),
+    Color(0xFF4F8CFF), Color(0xFFFF9F43), Color(0xFFB9A0FF), Color(0xFF2EC4B6)
 )
 
 class Pal(
@@ -62,22 +64,22 @@ class Pal(
 
 val DarkPal = Pal(
     dark = true,
-    bg1 = Color(0xFF0A0720), bg2 = Color(0xFF160B33),
-    glassTop = Color.White.copy(alpha = 0.15f), glassBottom = Color.White.copy(alpha = 0.06f),
-    edgeA = Color.White.copy(alpha = 0.40f), edgeB = Color.White.copy(alpha = 0.06f),
-    text = Color.White, muted = Color.White.copy(alpha = 0.62f), chip = Color.White.copy(alpha = 0.10f),
-    dialog = Color(0xFF1B1538), navTint = Color.Black.copy(alpha = 0.30f),
-    orb1 = Color(0xFF8E60FF), orb2 = Color(0xFF2EC4B6), orb3 = Color(0xFFFF5C93)
+    bg1 = Color(0xFF10121B), bg2 = Color(0xFF10121B),
+    glassTop = Color(0xFF191D2A), glassBottom = Color(0xFF191D2A),
+    edgeA = Color(0xFF262B3D), edgeB = Color(0xFF262B3D),
+    text = Color(0xFFF5F5FA), muted = Color(0xFF969BAE), chip = Color(0xFF232839),
+    dialog = Color(0xFF191D2A), navTint = Color.White.copy(alpha = 0.04f),
+    orb1 = Color(0xFF8B5CF6), orb2 = Color(0xFF35D6A0), orb3 = Color(0xFFF06B78)
 )
 
 val LightPal = Pal(
     dark = false,
-    bg1 = Color(0xFFE8EEFF), bg2 = Color(0xFFF8EBFF),
-    glassTop = Color.White.copy(alpha = 0.80f), glassBottom = Color.White.copy(alpha = 0.50f),
-    edgeA = Color.White.copy(alpha = 0.95f), edgeB = Color(0x1A000000),
-    text = Color(0xFF15112B), muted = Color(0xFF15112B).copy(alpha = 0.58f), chip = Color(0x14000000),
-    dialog = Color.White, navTint = Color.White.copy(alpha = 0.25f),
-    orb1 = Color(0xFFB9A2FF), orb2 = Color(0xFF8EE3DA), orb3 = Color(0xFFFFB3CC)
+    bg1 = Color(0xFFF3F4F9), bg2 = Color(0xFFF3F4F9),
+    glassTop = Color.White, glassBottom = Color.White,
+    edgeA = Color(0xFFE7E9F1), edgeB = Color(0xFFE7E9F1),
+    text = Color(0xFF15172B), muted = Color(0xFF6B7088), chip = Color(0xFFF0F1F7),
+    dialog = Color.White, navTint = Color.Transparent,
+    orb1 = Color(0xFF8B5CF6), orb2 = Color(0xFF35D6A0), orb3 = Color(0xFFF06B78)
 )
 
 val LocalPal = compositionLocalOf { DarkPal }
@@ -134,35 +136,15 @@ fun Modifier.noRipple(onClick: () -> Unit): Modifier {
     return this.clickable(interactionSource = src, indication = null) { onClick() }
 }
 
-private fun DrawScope.drawOrb(color: Color, center: Offset, radius: Float) {
-    drawCircle(
-        brush = Brush.radialGradient(listOf(color.copy(alpha = 0.55f), Color.Transparent), center = center, radius = radius),
-        radius = radius,
-        center = center
-    )
-}
-
+/** Plain flat app background (the name is kept from the old glass theme). */
 @Composable
 fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
     val pal = LocalPal.current
-    val t = rememberInfiniteTransition()
-    val a by t.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(16000, easing = LinearEasing), repeatMode = RepeatMode.Reverse)
-    )
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(pal.bg1, pal.bg2)))
+            .background(pal.bg1)
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawOrb(pal.orb1, Offset(w * (0.15f + 0.30f * a), h * (0.10f + 0.06f * a)), w * 0.80f)
-            drawOrb(pal.orb2, Offset(w * (0.95f - 0.25f * a), h * (0.45f + 0.10f * a)), w * 0.75f)
-            drawOrb(pal.orb3, Offset(w * (0.15f + 0.25f * a), h * (0.92f - 0.10f * a)), w * 0.85f)
-        }
         content()
     }
 }
@@ -203,7 +185,7 @@ fun GButton(
     val look = if (filled) {
         Modifier
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF9E78FF), PurpleDeep)))
+            .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep)))
     } else {
         Modifier.glass(26.dp)
     }
@@ -240,7 +222,7 @@ fun Chip(
     val look = if (selected) {
         Modifier
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF9E78FF), PurpleDeep)))
+            .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep)))
     } else {
         Modifier.glass(22.dp)
     }
@@ -287,7 +269,7 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
                 .width(w)
                 .height(40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF9E78FF), PurpleDeep)))
+                .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep)))
         )
         Row(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, t ->
