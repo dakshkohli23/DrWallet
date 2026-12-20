@@ -86,6 +86,7 @@ class Nav(
     val openProfile: () -> Unit,
     val openTransfer: () -> Unit,
     val openBill: (Bill?) -> Unit,
+    val openNewAccount: (String) -> Unit,
     val scanReceipt: (String) -> Unit,
     val openPlan: (Int) -> Unit,
     val gotoTab: (Int) -> Unit,
@@ -110,6 +111,7 @@ fun App() {
     var planSeg by remember { mutableStateOf(0) }
     var draftAttach by remember { mutableStateOf("") }
     var editBill by remember { mutableStateOf<Bill?>(null) }
+    var newKind by remember { mutableStateOf("debit") }
 
     fun goBack() {
         overlay = when (overlay) {
@@ -138,6 +140,13 @@ fun App() {
         },
         openBank = { a ->
             editAcc = a
+            newKind = a?.kind ?: "debit"
+            menuOpen = false
+            overlay = "bank"
+        },
+        openNewAccount = { k ->
+            editAcc = null
+            newKind = k
             menuOpen = false
             overlay = "bank"
         },
@@ -237,14 +246,14 @@ fun App() {
                     ) { k ->
                         when (k) {
                             "tab0" -> HomeScreen(data, nav)
-                            "tab1" -> HistoryScreen(data, nav, true)
+                            "tab1" -> CardsScreen(data, nav)
                             "tab2" -> InsightsScreen(data, nav)
                             "tab3" -> PlanningScreen(data, nav, planSeg) { planSeg = it }
                             "profile" -> SettingsScreen(data, nav)
                             "tx" -> TxScreen(data, txType, editTx, nav, draftAttach)
                             "transfer" -> TransferScreen(data, editTx, nav)
                             "bill" -> BillScreen(data, editBill, nav)
-                            "bank" -> BankScreen(data, editAcc, nav)
+                            "bank" -> BankScreen(data, editAcc, nav, newKind)
                             "history" -> HistoryScreen(data, nav)
                             "goals" -> GoalsScreen(data, nav)
                             "goal" -> GoalScreen(data, editGoal, nav)
@@ -264,7 +273,7 @@ fun App() {
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.45f))
+                                .background(Color.Black.copy(alpha = 0.5f))
                                 .noRipple { menuOpen = false }
                         )
                     }
@@ -273,8 +282,8 @@ fun App() {
                         Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(300.dp)
-                            .padding(bottom = 70.dp)
+                            .height(340.dp)
+                            .padding(bottom = 58.dp)
                     ) {
                         fanItems.forEachIndexed { i, f ->
                             FanButton(f, menuOpen && overlay == "", i, Modifier.align(Alignment.BottomCenter))
@@ -319,24 +328,24 @@ fun NavBar(
     Box(
         modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .padding(start = 24.dp, end = 24.dp, bottom = 10.dp)
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 28.dp)
-                .glass(32.dp)
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(top = 24.dp)
+                .glass(28.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavItem(0, R.drawable.lucide_house, "Home", tab, onTab, Modifier.weight(1f))
-            NavItem(1, R.drawable.lucide_history, "Activity", tab, onTab, Modifier.weight(1f))
+            NavItem(1, R.drawable.lucide_credit_card, "Cards", tab, onTab, Modifier.weight(1f))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(24.dp))
                 Text(
                     if (menuOpen) "Close" else "Create",
                     color = pal.muted,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
@@ -347,17 +356,17 @@ fun NavBar(
         Box(
             Modifier
                 .align(Alignment.TopCenter)
-                .size(64.dp)
+                .size(56.dp)
                 .tap(onFab)
                 .clip(CircleShape)
                 .background(pal.glassTop)
-                .padding(5.dp)
+                .padding(4.dp)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.graphicsLayer { rotationZ = rot }) {
-                LIcon(R.drawable.lucide_plus, Color.White, 28.dp)
+                LIcon(R.drawable.lucide_plus, Color.White, 26.dp)
             }
         }
     }
@@ -374,13 +383,13 @@ fun NavItem(index: Int, icon: Int, label: String, tab: Int, onTab: (Int) -> Unit
     val c = if (selected) pal.text else pal.muted
     Column(modifier.tap { onTab(index) }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.graphicsLayer { scaleX = sc; scaleY = sc }) {
-            LIcon(icon, c, 24.dp)
+            LIcon(icon, c, 22.dp)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             label,
             color = c,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
@@ -402,8 +411,8 @@ fun FanButton(item: FanItem, open: Boolean, index: Int, modifier: Modifier = Mod
     )
     if (t > 0.01f || open) {
         val rad = Math.toRadians(item.angle.toDouble())
-        val dx = (104.0 * Math.cos(rad)).toFloat()
-        val dy = (104.0 * Math.sin(rad)).toFloat()
+        val dx = (134.0 * Math.cos(rad)).toFloat()
+        val dy = (134.0 * Math.sin(rad)).toFloat()
         Column(
             modifier
                 .offset { IntOffset((dx * t).dp.roundToPx(), (46f - dy * t).dp.roundToPx()) }

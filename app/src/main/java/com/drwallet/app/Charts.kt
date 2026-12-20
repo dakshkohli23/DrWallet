@@ -2,17 +2,20 @@ package com.drwallet.app
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -254,6 +257,93 @@ fun ScoreGauge(score: Int, color: Color, modifier: Modifier = Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text((prog.value * 100).roundToInt().toString(), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 28.sp)
             Text("out of 100", color = pal.muted, fontSize = 10.sp)
+        }
+    }
+}
+
+/**
+ * Rounded pill bars. The dark pill is this period, the faint pill behind it is the period before.
+ * Tap or drag to pick a bar; the marker glides to it.
+ */
+@Composable
+fun BarChart(
+    s: BarSeries,
+    sel: Int,
+    animKey: Int,
+    onSelect: (Int) -> Unit,
+    curColor: Color,
+    prevColor: Color,
+    selColor: Color,
+    gridColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val prog = remember(animKey) { Animatable(0f) }
+    LaunchedEffect(animKey) { prog.animateTo(1f, tween(1200, easing = FastOutSlowInEasing)) }
+    val selAnim by animateFloatAsState(
+        targetValue = sel.toFloat(),
+        animationSpec = tween(320, easing = FastOutSlowInEasing)
+    )
+    val n = s.labels.size
+    val maxV = maxOf(s.cur.maxOrNull() ?: 0.0, s.prev.maxOrNull() ?: 0.0, 1.0)
+
+    Canvas(
+        modifier
+            .pointerInput(n) {
+                detectTapGestures { o ->
+                    val slot = size.width.toFloat() / n
+                    onSelect((o.x / slot).toInt().coerceIn(0, n - 1))
+                }
+            }
+            .pointerInput(n) {
+                detectHorizontalDragGestures { change, _ ->
+                    val slot = size.width.toFloat() / n
+                    onSelect((change.position.x / slot).toInt().coerceIn(0, n - 1))
+                }
+            }
+    ) {
+        val w = size.width
+        val h = size.height
+        val slot = w / n
+        val bw = (slot * (if (n > 12) 0.62f else 0.5f)).coerceAtLeast(4.dp.toPx())
+        val top = 18.dp.toPx()
+        val chartH = h - top
+        val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 7.dp.toPx()))
+
+        drawLine(gridColor, Offset(0f, top), Offset(w, top), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+
+        fun barH(v: Double, p: Float): Float = (v / maxV * chartH * p).toFloat().coerceAtLeast(bw * 0.9f * p)
+
+        for (i in 0 until n) {
+            val p = ((prog.value * (n + 5) - i) / 5f).coerceIn(0f, 1f)
+            val cx = slot * (i + 0.5f)
+            val ph = barH(s.prev[i], p)
+            drawRoundRect(
+                color = prevColor,
+                topLeft = Offset(cx - bw / 2f, h - ph),
+                size = androidx.compose.ui.geometry.Size(bw, ph),
+                cornerRadius = CornerRadius(bw / 2f, bw / 2f)
+            )
+            val cw = bw * 0.7f
+            val ch = barH(s.cur[i], p)
+            val isSel = i == sel
+            val color = if (s.future[i]) curColor.copy(alpha = 0.25f) else if (isSel) selColor else curColor
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(cx - cw / 2f, h - ch),
+                size = androidx.compose.ui.geometry.Size(cw, ch),
+                cornerRadius = CornerRadius(cw / 2f, cw / 2f)
+            )
+        }
+
+        if (prog.value > 0.9f && sel in 0 until n) {
+            val sx = slot * (selAnim + 0.5f)
+            val i0 = selAnim.toInt().coerceIn(0, n - 1)
+            val i1 = (i0 + 1).coerceAtMost(n - 1)
+            val f = selAnim - i0
+            val hh = barH(s.cur[i0], 1f) + (barH(s.cur[i1], 1f) - barH(s.cur[i0], 1f)) * f
+            drawLine(gridColor, Offset(sx, 0f), Offset(sx, h - hh), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            drawCircle(Color.White, 6.dp.toPx(), Offset(sx, h - hh))
+            drawCircle(selColor, 3.5.dp.toPx(), Offset(sx, h - hh))
         }
     }
 }

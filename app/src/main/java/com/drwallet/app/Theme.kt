@@ -422,9 +422,9 @@ fun Page(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = bottom)
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = bottom)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
                 IconCircle(R.drawable.lucide_arrow_left) { onBack() }
                 Spacer(Modifier.width(12.dp))
@@ -459,4 +459,77 @@ fun AppDialog(
             TextButton(onClick = onDismiss) { Text("Cancel", color = pal.muted) }
         }
     )
+}
+
+/** Wide two-part tab bar: a light pill slides under the selected tab. */
+@Composable
+fun TopTabs(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val pal = LocalPal.current
+    val track = if (pal.dark) Color(0xFF1C1C1E) else Color(0xFFE2E2E4)
+    val pill = if (pal.dark) Color(0xFFF2F2F2) else Color.White
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(track)
+            .padding(5.dp)
+    ) {
+        val w = maxWidth / options.size
+        val off by animateDpAsState(
+            targetValue = w * selected,
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f)
+        )
+        Box(
+            Modifier
+                .offset(x = off)
+                .width(w)
+                .height(44.dp)
+                .clip(RoundedCornerShape(50))
+                .background(pill)
+        )
+        Row(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, t ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .noRipple { onSelect(i) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        t,
+                        color = if (i == selected) Color(0xFF111111) else pal.muted,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Dark pill with a round plus, the same look as the Add Card button in the design. */
+@Composable
+fun AddPill(label: String, onClick: () -> Unit) {
+    val pal = LocalPal.current
+    Row(
+        Modifier
+            .tap(onClick)
+            .clip(RoundedCornerShape(50))
+            .background(if (pal.dark) Color(0xFF1E1E1E) else Color.Black)
+            .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(if (pal.dark) Color(0xFF333333) else Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            LIcon(R.drawable.lucide_plus, if (pal.dark) Color.White else Color.Black, 16.dp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
 }

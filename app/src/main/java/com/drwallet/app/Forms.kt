@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -87,13 +88,7 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
     val custom = dd != today && dd != today - DAY_MS
 
     Page(title, onBack = nav.back, bottom = 40.dp) {
-        GField(
-            amount,
-            { v -> if (validAmount(v)) amount = v },
-            "Amount (" + cur.symbol.trim() + ")",
-            keyboard = KeyboardType.Decimal,
-            fontSize = 30
-        )
+        AmountEntry(amount, { amount = it })
 
         if (d.accounts.size > 1) {
             Spacer(Modifier.height(18.dp))
@@ -181,7 +176,7 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
 
         Spacer(Modifier.height(24.dp))
         GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
-            val a = amount.toDoubleOrNull()
+            val a = evalExpr(amount)
             if (a != null && a > 0) {
                 val now = System.currentTimeMillis()
                 val tx = Tx(
@@ -231,11 +226,12 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
 // Add / edit a bank or card (icon shows automatically)
 // =====================================================
 @Composable
-fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
+fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "debit") {
     val pal = LocalPal.current
-    var name by remember { mutableStateOf(editing?.name ?: "") }
+    var kind by remember { mutableStateOf(editing?.kind ?: initialKind) }
+    var name by remember { mutableStateOf(editing?.name ?: (if (initialKind == "cash") "Cash" else "")) }
     var last4 by remember { mutableStateOf(editing?.last4 ?: "") }
-    var opening by remember { mutableStateOf(if (editing != null) numText(editing.opening) else "") }
+    var opening by remember { mutableStateOf(if (editing != null) numText(Math.abs(editing.opening)) else "") }
     var color by remember { mutableStateOf(editing?.color ?: accentChoices[0]) }
     var picked by remember { mutableStateOf(editing != null) }
     var confirm by remember { mutableStateOf(false) }
@@ -243,18 +239,27 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
     val eff = if (!picked && detected != null) detected.color else color
     val preview = Account(
         editing?.id ?: 0L,
-        name.ifBlank { "Bank name" },
+        name.ifBlank { if (kind == "upi") "Wallet name" else if (kind == "cash") "Cash" else "Bank name" },
         detected?.key ?: "",
         last4,
         opening.toDoubleOrNull() ?: 0.0,
-        eff
+        eff,
+        kind
     )
     val txCount = if (editing != null) d.txs.count { it.accountId == editing.id || it.toAccountId == editing.id } else 0
+    val kindWord = if (kind == "cash") "cash" else if (kind == "credit") "credit card" else if (kind == "upi") "wallet" else "debit card"
+    val kinds = listOf("cash" to "Cash", "debit" to "Debit card", "credit" to "Credit card", "upi" to "UPI & wallet")
 
-    Page(if (editing == null) "Add card or bank" else "Edit card or bank", onBack = nav.back, bottom = 40.dp) {
-        AccountCard(preview, preview.opening, false, Modifier.fillMaxWidth()) {}
+    Page((if (editing == null) "Add " else "Edit ") + kindWord, onBack = nav.back, bottom = 40.dp) {
+        AccountCard(preview, if (kind == "credit") -preview.opening else preview.opening, false, Modifier.fillMaxWidth()) {}
         Spacer(Modifier.height(16.dp))
-        GField(name, { name = it }, "Bank or card name")
+        Text("Type", color = pal.muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.forEach { (k, label) -> Chip(label, kind == k) { kind = k } }
+        }
+        Spacer(Modifier.height(16.dp))
+        GField(name, { name = it }, if (kind == "upi") "Wallet or app name" else if (kind == "cash") "Name (for example: Cash)" else "Bank name")
         if (detected != null) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,29 +268,33 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
                 Text(detected.name + " icon added automatically", color = Green, fontSize = 12.sp)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(if (name.isBlank()) "Popular banks" else "Matching banks", color = pal.muted, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            suggestBanks(name).forEach { b ->
-                Chip(b.name, false, leading = { BankBadge(b.name, b.key, b.color, 22.dp) }) {
-                    name = b.name
-                    picked = false
+        if (kind != "cash") {
+            Spacer(Modifier.height(12.dp))
+            Text(if (name.isBlank()) "Popular" else "Matching", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                suggestBanks(name, kind).forEach { b ->
+                    Chip(b.name, false, leading = { BankBadge(b.name, b.key, b.color, 22.dp) }) {
+                        name = b.name
+                        picked = false
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        GField(
-            last4,
-            { v -> if (v.all { it.isDigit() } && v.length <= 4) last4 = v },
-            "Last 4 digits (optional)",
-            keyboard = KeyboardType.Number
-        )
+        if (kind == "debit" || kind == "credit") {
+            Spacer(Modifier.height(16.dp))
+            GField(
+                last4,
+                { v -> if (v.all { it.isDigit() } && v.length <= 4) last4 = v },
+                "Last 4 digits (optional)",
+                keyboard = KeyboardType.Number
+            )
+        }
         Spacer(Modifier.height(12.dp))
         GField(
             opening,
             { v -> if (validAmount(v)) opening = v },
-            "Starting balance",
+            if (kind == "credit") "Amount already spent (optional)" else "Starting balance",
             keyboard = KeyboardType.Decimal
         )
         Spacer(Modifier.height(16.dp))
@@ -309,13 +318,15 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav) {
         Spacer(Modifier.height(24.dp))
         GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
             if (name.isNotBlank()) {
+                val opn = opening.toDoubleOrNull() ?: 0.0
                 val acc = Account(
                     editing?.id ?: System.currentTimeMillis(),
                     name.trim(),
                     detected?.key ?: "",
-                    last4,
-                    opening.toDoubleOrNull() ?: 0.0,
-                    eff
+                    if (kind == "debit" || kind == "credit") last4 else "",
+                    if (kind == "credit") -opn else opn,
+                    eff,
+                    kind
                 )
                 val list = if (editing != null) d.accounts.map { if (it.id == acc.id) acc else it } else d.accounts + acc
                 nav.commit(d.copy(accounts = list))
@@ -915,13 +926,7 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
     val from = d.accounts.firstOrNull { it.id == fromId }
 
     Page(if (editing == null) "Account transfer" else "Edit transfer", onBack = nav.back, bottom = 40.dp) {
-        GField(
-            amount,
-            { v -> if (validAmount(v)) amount = v },
-            "Amount (" + cur.symbol.trim() + ")",
-            keyboard = KeyboardType.Decimal,
-            fontSize = 30
-        )
+        AmountEntry(amount, { amount = it })
         Spacer(Modifier.height(18.dp))
         Text("From", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
@@ -970,7 +975,7 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
         GField(note, { note = it }, "Note (optional)")
         Spacer(Modifier.height(24.dp))
         GButton("Transfer", Modifier.fillMaxWidth(), R.drawable.lucide_arrow_left_right) {
-            val a = amount.toDoubleOrNull()
+            val a = evalExpr(amount)
             if (a != null && a > 0 && fromId != toId) {
                 val now = System.currentTimeMillis()
                 val tx = Tx(editing?.id ?: now, "transfer", a, fromId, "Transfer", note.trim(), date, "", toId)
@@ -1078,6 +1083,132 @@ fun BillScreen(d: AppData, editing: Bill?, nav: Nav) {
             GButton("Delete bill", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
                 nav.commit(d.copy(bills = d.bills.filter { it.id != editing.id }))
                 nav.back()
+            }
+        }
+    }
+}
+
+// =====================================================
+// Built-in calculator for amounts (+ - × ÷)
+// =====================================================
+@Composable
+fun AmountEntry(expr: String, onExpr: (String) -> Unit) {
+    val pal = LocalPal.current
+    val result = evalExpr(expr)
+    val hasOp = expr.drop(1).any { it in "+-*/" }
+
+    fun pretty(s: String): String = s.replace("*", "×").replace("/", "÷").replace("-", "−")
+
+    fun press(k: String) {
+        if (k == "DEL") {
+            onExpr(expr.dropLast(1))
+            return
+        }
+        if (k == "C") {
+            onExpr("")
+            return
+        }
+        if (k == "=") {
+            if (result != null) onExpr(numText(result))
+            return
+        }
+        if (k == "+" || k == "-" || k == "*" || k == "/") {
+            if (expr.isEmpty()) {
+                if (k == "-") onExpr("-")
+                return
+            }
+            if (expr.last() in "+-*/") {
+                if (expr.length > 1) onExpr(expr.dropLast(1) + k)
+            } else {
+                onExpr(expr + k)
+            }
+            return
+        }
+        if (k == ".") {
+            val seg = expr.takeLastWhile { it !in "+-*/" }
+            if (seg.contains(".")) return
+            onExpr(expr + (if (seg.isEmpty()) "0." else "."))
+            return
+        }
+        onExpr(expr + k)
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(24.dp)
+            .padding(16.dp)
+    ) {
+        Text(
+            if (hasOp) pretty(expr) else "Amount",
+            color = pal.muted,
+            fontSize = 13.sp,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            fmt(result ?: 0.0),
+            color = if (expr.isEmpty()) pal.muted else pal.text,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(14.dp))
+        val rows = listOf(
+            listOf("7", "8", "9", "/"),
+            listOf("4", "5", "6", "*"),
+            listOf("1", "2", "3", "-"),
+            listOf(".", "0", "DEL", "+")
+        )
+        rows.forEach { r ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                r.forEach { k ->
+                    val isOp = k == "+" || k == "-" || k == "*" || k == "/"
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .tap { press(k) }
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isOp) Purple.copy(alpha = 0.18f) else pal.chip),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (k == "DEL") {
+                            LIcon(R.drawable.lucide_delete, pal.text, 22.dp)
+                        } else {
+                            Text(
+                                pretty(k),
+                                color = if (isOp) Purple else pal.text,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .tap { press("C") }
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Red.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("C", color = Red, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(
+                Modifier
+                    .weight(2f)
+                    .height(48.dp)
+                    .tap { press("=") }
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("=", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
