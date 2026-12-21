@@ -8,6 +8,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -1099,21 +1101,30 @@ private fun sumAcc(d: AppData, a: Account, type: String, from: Long, to: Long): 
 @Composable
 fun CategoriesPane(d: AppData, nav: Nav) {
     val pal = LocalPal.current
-    var icon by remember { mutableStateOf(categoryIconKeys[0]) }
+    var tab by remember { mutableStateOf(0) }
+    val type = if (tab == 0) "expense" else "income"
+    val keys = if (tab == 0) categoryIconKeys else incomeIconKeys
+    var icon by remember(type) { mutableStateOf(keys[0]) }
     var name by remember { mutableStateOf("") }
     val b = monthBounds(0)
+    val list = d.categories.filter { it.type == type }
 
     Column {
+        Segmented(listOf("Expense", "Income"), tab) {
+            tab = it
+            name = ""
+        }
+        Spacer(Modifier.height(14.dp))
         Column(
             Modifier
                 .fillMaxWidth()
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("New category")
+            SectionTitle(if (tab == 0) "New expense category" else "New income category")
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                categoryIconKeys.forEach { k ->
+                keys.forEach { k ->
                     val on = k == icon
                     Box(
                         Modifier
@@ -1132,15 +1143,15 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             Spacer(Modifier.height(12.dp))
             GButton("Add category", Modifier.fillMaxWidth(), R.drawable.lucide_plus) {
                 val n = name.trim()
-                if (n.isNotEmpty() && d.categories.none { it.name.equals(n, ignoreCase = true) }) {
-                    nav.commit(d.copy(categories = d.categories + Category(n, icon, 0.0)))
+                if (n.isNotEmpty() && d.categories.none { it.type == type && it.name.equals(n, ignoreCase = true) }) {
+                    nav.commit(d.copy(categories = d.categories + Category(n, icon, 0.0, type)))
                     name = ""
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
-        d.categories.forEach { c ->
-            val spent = d.txs.filter { it.type == "expense" && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+        list.forEach { c ->
+            val total = d.txs.filter { it.type == type && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1156,17 +1167,17 @@ fun CategoriesPane(d: AppData, nav: Nav) {
                         .background(pal.chip),
                     contentAlignment = Alignment.Center
                 ) {
-                    LIcon(iconFor(c.icon), Purple, 22.dp)
+                    LIcon(iconFor(c.icon), if (type == "income") Green else Purple, 22.dp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold)
-                    Text("Spent this month: " + fmt(spent), color = pal.muted, fontSize = 11.sp)
+                    Text((if (type == "income") "Received this month: " else "Spent this month: ") + fmt(total), color = pal.muted, fontSize = 11.sp)
                 }
                 Box(
                     Modifier
                         .tap {
-                            if (d.categories.size > 1) nav.commit(d.copy(categories = d.categories.filter { it.name != c.name }))
+                            if (list.size > 1) nav.commit(d.copy(categories = d.categories.filter { !(it.type == type && it.name == c.name) }))
                         }
                         .padding(8.dp)
                 ) {
@@ -1372,7 +1383,7 @@ fun BudgetsPane(d: AppData, off: Int, nav: Nav) {
     Column {
         Text("Set a monthly limit for a category and watch the bar fill.", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
-        d.categories.forEach { c ->
+        d.categories.filter { it.type == "expense" }.forEach { c ->
             val spent = d.txs.filter { it.type == "expense" && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
             val frac = if (c.budget > 0) (spent / c.budget).toFloat() else 0f
             val barColor = if (frac >= 1f) Red else if (frac >= 0.8f) Amber else Green
@@ -1795,15 +1806,18 @@ fun CardSections(d: AppData, nav: Nav) {
     Column {
         sections.forEach { (kind, title, addLabel) ->
             val list = d.accounts.filter { it.kind == kind }
+            val stacked = kind == "debit" || kind == "credit"
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(title, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(list.size.toString() + (if (list.size == 1) " account" else " accounts"), color = pal.muted, fontSize = 12.sp)
                 }
-                AddPill(addLabel) { nav.openNewAccount(kind) }
+                if (!stacked) AddPill(addLabel) { nav.openNewAccount(kind) }
             }
             Spacer(Modifier.height(12.dp))
-            if (list.isEmpty()) {
+            if (stacked) {
+                KindStack(d, kind, list, hide, { nav.openNewAccount(kind) }) { nav.openBank(it) }
+            } else if (list.isEmpty()) {
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -1813,14 +1827,240 @@ fun CardSections(d: AppData, nav: Nav) {
                     Text("Nothing added yet. Tap " + addLabel + " to start.", color = pal.muted, fontSize = 13.sp)
                 }
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list) { a ->
-                        val spent = d.txs.filter { it.accountId == a.id && it.type == "expense" && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
-                        AccountCard(a, balanceOf(d, a), hide, Modifier.width(300.dp), spent) { nav.openBank(a) }
-                    }
+                list.forEach { a ->
+                    val inM = d.txs.filter { it.accountId == a.id && it.type == "income" && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+                    val outM = d.txs.filter { it.accountId == a.id && it.type == "expense" && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+                    val caption = if (kind == "cash") fmt(inM) + " in  •  " + fmt(outM) + " out" else fmt(outM) + " spent this month"
+                    MiniCard(a, balanceOf(d, a), if (hide) "" else caption, hide, kind == "cash") { nav.openBank(a) }
+                    Spacer(Modifier.height(10.dp))
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
+        }
+    }
+}
+
+/** Compact dark card for cash and wallets: line 1 is the name and this month, line 2 is the balance. */
+@Composable
+fun MiniCard(a: Account, balance: Double, caption: String, hide: Boolean, cash: Boolean, onClick: () -> Unit) {
+    val cur = LocalCur.current
+    val shape = RoundedCornerShape(22.dp)
+    val shown = formatMoney(balance, cur)
+    val whole = if (shown.contains(".")) shown.substringBeforeLast(".") else shown
+    val dec = if (shown.contains(".")) "." + shown.substringAfterLast(".") else ""
+    val soft = Color.White.copy(alpha = 0.55f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .tap(onClick)
+            .clip(shape)
+            .background(Color(0xFF131316))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (cash) {
+                LIcon(R.drawable.lucide_banknote, Green, 18.dp)
+            } else {
+                BankBadge(a.name, a.bank, a.color, 22.dp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(a.name, color = soft, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(caption, color = soft, fontSize = 11.sp, maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        if (hide) {
+            Text(cur.symbol.trim() + "••••••", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        } else {
+            Text(
+                buildAnnotatedString {
+                    append(whole)
+                    withStyle(SpanStyle(color = soft)) { append(dec) }
+                },
+                color = Color.White,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/** One stack for a card type. Tap the front card and the one behind it comes forward. */
+@Composable
+fun KindStack(
+    d: AppData,
+    kind: String,
+    list: List<Account>,
+    hide: Boolean,
+    onAdd: () -> Unit,
+    onOpen: (Account) -> Unit
+) {
+    val pal = LocalPal.current
+    var idx by remember(kind) { mutableStateOf(0) }
+    val sel = if (list.isEmpty()) 0 else idx.coerceIn(0, list.size - 1)
+    Column {
+        AnimatedContent(
+            targetState = sel,
+            transitionSpec = {
+                (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.93f)) togetherWith
+                    (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 1.04f))
+            }
+        ) { i ->
+            StackFace(d, kind, list, i, hide, { if (list.size > 1) idx = (i + 1) % list.size else if (list.size == 1) onOpen(list[0]) }, onAdd)
+        }
+        if (list.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    list.indices.forEach { j ->
+                        val dw by animateDpAsState(targetValue = if (j == sel) 18.dp else 6.dp)
+                        Box(
+                            Modifier
+                                .width(dw)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(if (j == sel) Purple else pal.muted.copy(alpha = 0.4f))
+                        )
+                    }
+                    if (list.size > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("Tap the card to switch", color = pal.muted, fontSize = 11.sp)
+                    }
+                }
+                Text(
+                    "Edit",
+                    color = Purple,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.noRipple { onOpen(list[sel]) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun StackFace(
+    d: AppData,
+    kind: String,
+    list: List<Account>,
+    i: Int,
+    hide: Boolean,
+    onCycle: () -> Unit,
+    onAdd: () -> Unit
+) {
+    val pal = LocalPal.current
+    val b = monthBounds(0)
+    val word = if (kind == "credit") "credit" else "debit"
+    val acc = list.getOrNull(i)
+    val next = if (list.size > 1) list[(i + 1) % list.size] else null
+    val color = if (acc != null) Color(acc.color) else Purple
+    val fg = if (color.luminance() > 0.55f) Color(0xFF111111) else Color.White
+    val backColor = if (next != null) Color(next.color) else Amber
+    val backFg = if (backColor.luminance() > 0.55f) Color(0xFF111111) else Color.White
+    val spent = if (acc != null) d.txs.filter { it.accountId == acc.id && it.type == "expense" && it.date >= b.first && it.date < b.second }.sumOf { it.amount } else 0.0
+    val credit = kind == "credit"
+
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(90.dp)
+                .tap { if (next != null) onCycle() }
+                .clip(RoundedCornerShape(28.dp))
+                .background(backColor)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            if (next != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BankBadge(next.name, next.bank, next.color, 20.dp, flat = backFg)
+                    Spacer(Modifier.width(8.dp))
+                    Text(next.name, color = backFg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                }
+                Text(mask(next), color = backFg, fontSize = 13.sp)
+            } else {
+                Text(word.replaceFirstChar { it.uppercase() } + " card", color = backFg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
+        Box(
+            Modifier
+                .padding(top = 40.dp)
+                .fillMaxWidth()
+                .tap(onCycle)
+                .clip(RoundedCornerShape(28.dp))
+                .background(color)
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                if (acc != null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        BankBadge(acc.name, acc.bank, acc.color, 34.dp, flat = fg)
+                        Spacer(Modifier.width(10.dp))
+                        Text(acc.name, color = fg, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(mask(acc), color = fg, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        Column {
+                            Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.8f), fontSize = 13.sp)
+                            val bal = balanceOf(d, acc)
+                            Text(if (hide) DOTS else fmt(if (credit) (-bal).coerceAtLeast(0.0) else bal), color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (acc.expiry.isNotEmpty()) {
+                                Text("Exp. Date", color = fg.copy(alpha = 0.8f), fontSize = 11.sp)
+                                Text(acc.expiry, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            } else {
+                                Text("Spent this month", color = fg.copy(alpha = 0.8f), fontSize = 11.sp)
+                                Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Box(Modifier.height(54.dp), contentAlignment = Alignment.CenterStart) {
+                        Column {
+                            Text("Name", color = fg.copy(alpha = 0.8f), fontSize = 11.sp)
+                            Text(d.prefs.name, color = fg, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Text("No " + word + " card yet", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Tap Add Card to start", color = fg.copy(alpha = 0.8f), fontSize = 13.sp)
+                    Spacer(Modifier.height(54.dp))
+                }
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .background(pal.bg1, RoundedCornerShape(topStart = 28.dp))
+                    .padding(start = 8.dp, top = 8.dp)
+            ) {
+                Row(
+                    Modifier
+                        .tap(onAdd)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (pal.dark) Color(0xFF1E1E1E) else Color.Black)
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(if (pal.dark) Color(0xFF333333) else Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LIcon(R.drawable.lucide_plus, if (pal.dark) Color.White else Color.Black, 20.dp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add Card", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Spacer(Modifier.width(6.dp))
+                }
+            }
         }
     }
 }

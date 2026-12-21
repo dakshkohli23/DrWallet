@@ -67,7 +67,9 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
     val isIncome = (editing?.type ?: type) == "income"
     var amount by remember { mutableStateOf(if (editing != null) numText(editing.amount) else "") }
     var accId by remember { mutableStateOf(editing?.accountId ?: d.accounts.first().id) }
-    var category by remember { mutableStateOf(editing?.category ?: (d.categories.firstOrNull()?.name ?: "Other")) }
+    val catType = if (isIncome) "income" else "expense"
+    val typeCats = d.categories.filter { it.type == catType }
+    var category by remember { mutableStateOf(editing?.category ?: (typeCats.firstOrNull()?.name ?: (if (isIncome) "Income" else "Other"))) }
     var note by remember { mutableStateOf(editing?.note ?: "") }
     var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
     var attach by remember { mutableStateOf(editing?.attachment ?: initialAttach) }
@@ -101,11 +103,11 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
             }
         }
 
-        if (!isIncome) {
+        if (typeCats.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
             Text("Category", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
-            d.categories.chunked(2).forEach { row ->
+            typeCats.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { c ->
                         Chip(
@@ -184,7 +186,7 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                     if (isIncome) "income" else "expense",
                     a,
                     accId,
-                    if (isIncome) "Income" else category,
+                    category,
                     note.trim(),
                     date,
                     attach
@@ -231,6 +233,7 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
     var kind by remember { mutableStateOf(editing?.kind ?: initialKind) }
     var name by remember { mutableStateOf(editing?.name ?: (if (initialKind == "cash") "Cash" else "")) }
     var last4 by remember { mutableStateOf(editing?.last4 ?: "") }
+    var expiry by remember { mutableStateOf(editing?.expiry ?: "") }
     var opening by remember { mutableStateOf(if (editing != null) numText(Math.abs(editing.opening)) else "") }
     var color by remember { mutableStateOf(editing?.color ?: accentChoices[0]) }
     var picked by remember { mutableStateOf(editing != null) }
@@ -244,7 +247,8 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
         last4,
         opening.toDoubleOrNull() ?: 0.0,
         eff,
-        kind
+        kind,
+        expiry
     )
     val txCount = if (editing != null) d.txs.count { it.accountId == editing.id || it.toAccountId == editing.id } else 0
     val kindWord = if (kind == "cash") "cash" else if (kind == "credit") "credit card" else if (kind == "upi") "wallet" else "debit card"
@@ -289,6 +293,12 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
                 "Last 4 digits (optional)",
                 keyboard = KeyboardType.Number
             )
+            Spacer(Modifier.height(12.dp))
+            GField(
+                expiry,
+                { v -> if (v.length <= 5 && v.all { it.isDigit() || it == '/' }) expiry = v },
+                "Expiry date MM/YY (optional)"
+            )
         }
         Spacer(Modifier.height(12.dp))
         GField(
@@ -326,7 +336,8 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
                     if (kind == "debit" || kind == "credit") last4 else "",
                     if (kind == "credit") -opn else opn,
                     eff,
-                    kind
+                    kind,
+                    if (kind == "debit" || kind == "credit") expiry else ""
                 )
                 val list = if (editing != null) d.accounts.map { if (it.id == acc.id) acc else it } else d.accounts + acc
                 nav.commit(d.copy(accounts = list))

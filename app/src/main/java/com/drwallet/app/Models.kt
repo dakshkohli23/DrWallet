@@ -321,8 +321,8 @@ val accentChoices: List<Long> = listOf(0xFF9B40DE, 0xFFFFD25E, 0xFF2EC4B6, 0xFFF
 private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97, 0xFFFF6B7A, 0xFF4F8CFF)
 
 
-data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long, val kind: String = "debit")
-data class Category(val name: String, val icon: String, val budget: Double)
+data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long, val kind: String = "debit", val expiry: String = "")
+data class Category(val name: String, val icon: String, val budget: Double, val type: String = "expense")
 data class Tx(
     val id: Long,
     val type: String,
@@ -367,11 +367,18 @@ data class AppData(
     val bills: List<Bill> = emptyList()
 )
 
+val defaultIncomeCategories = listOf(
+    Category("Salary", "briefcase", 0.0, "income"), Category("Freelance", "laptop", 0.0, "income"),
+    Category("Business", "shopping_bag", 0.0, "income"), Category("Interest", "trending_up", 0.0, "income"),
+    Category("Cashback", "credit_card", 0.0, "income"), Category("Gifts", "gift", 0.0, "income"),
+    Category("Other Income", "wallet", 0.0, "income")
+)
+
 val defaultCategories = listOf(
     Category("Food", "utensils", 0.0), Category("Travel", "plane", 0.0), Category("Bills", "lightbulb", 0.0),
     Category("Shopping", "shopping_bag", 0.0), Category("Health", "heart_pulse", 0.0), Category("Rent", "house", 0.0),
     Category("Split", "users", 0.0), Category("Other", "package", 0.0)
-)
+) + defaultIncomeCategories
 
 fun defaultData() = AppData(
     accounts = listOf(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE, "cash")),
@@ -390,10 +397,10 @@ fun parseData(o: JSONObject): AppData {
         val rawColor = if (x.has("colorHex")) x.getLong("colorHex") else legacyColors[x.optInt("color", 0) % legacyColors.size]
         val color = if (rawColor == 0xFF8E60FF) 0xFF9B40DE else rawColor
         val bankKey = x.optString("bank", "")
-        Account(x.getLong("id"), x.getString("name"), bankKey, x.optString("last4", ""), x.getDouble("opening"), color, x.optString("kind", "").ifEmpty { inferKind(bankKey) })
+        Account(x.getLong("id"), x.getString("name"), bankKey, x.optString("last4", ""), x.getDouble("opening"), color, x.optString("kind", "").ifEmpty { inferKind(bankKey) }, x.optString("exp", ""))
     }.toMutableList()
     val cats = o.getJSONArray("categories").objs().map { x ->
-        Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0))
+        Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0), x.optString("type", "expense"))
     }.toMutableList()
     val txs = o.getJSONArray("txs").objs().map { x ->
         Tx(
@@ -422,6 +429,7 @@ fun parseData(o: JSONObject): AppData {
     val p = o.getJSONObject("prefs")
     if (accounts.isEmpty()) accounts.add(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE, "cash"))
     if (cats.isEmpty()) cats.addAll(defaultCategories)
+    if (cats.none { it.type == "income" }) cats.addAll(defaultIncomeCategories)
     if (cats.none { it.name == "Split" }) cats.add(Category("Split", "users", 0.0))
     return AppData(
         accounts, cats, txs, goals, friends, splits,
@@ -437,10 +445,10 @@ fun toJson(d: AppData): JSONObject {
     val o = JSONObject()
     val a = JSONArray()
     for (x in d.accounts) {
-        a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color).put("kind", x.kind))
+        a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color).put("kind", x.kind).put("exp", x.expiry))
     }
     val c = JSONArray()
-    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget))
+    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget).put("type", x.type))
     val t = JSONArray()
     for (x in d.txs) {
         t.put(
@@ -603,10 +611,12 @@ fun numText(d: Double): String = if (d % 1.0 == 0.0) d.toLong().toString() else 
 
 fun validAmount(v: String): Boolean = v.all { it.isDigit() || it == '.' } && v.count { it == '.' } <= 1
 
-fun txIcon(d: AppData, t: Tx): Int =
-    if (t.type == "income") R.drawable.lucide_banknote
-    else if (t.type == "transfer") R.drawable.lucide_arrow_left_right
-    else iconFor(d.categories.firstOrNull { it.name == t.category }?.icon ?: "package")
+fun txIcon(d: AppData, t: Tx): Int {
+    if (t.type == "transfer") return R.drawable.lucide_arrow_left_right
+    val c = d.categories.firstOrNull { it.name == t.category && it.type == t.type }
+    if (c != null) return iconFor(c.icon)
+    return if (t.type == "income") R.drawable.lucide_banknote else R.drawable.lucide_package
+}
 
 fun mask(a: Account): String = if (a.last4.isBlank()) "" else "•••• " + a.last4
 
@@ -650,7 +660,7 @@ fun loadBitmapFile(ctx: Context, name: String, max: Int): Bitmap? {
 fun buildAlerts(d: AppData, cur: Currency): List<String> {
     val out = mutableListOf<String>()
     val b = monthBounds(0)
-    for (c in d.categories) {
+    for (c in d.categories.filter { it.type == "expense" }) {
         if (c.budget > 0) {
             val spent = d.txs.filter { it.type == "expense" && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
             if (spent > c.budget) {

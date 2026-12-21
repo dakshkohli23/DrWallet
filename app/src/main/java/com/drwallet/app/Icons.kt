@@ -35,7 +35,8 @@ val iconMap: Map<String, Int> = mapOf(
     "sun" to R.drawable.lucide_sun,
     "moon" to R.drawable.lucide_moon,
     "wallet" to R.drawable.lucide_wallet,
-    "landmark" to R.drawable.lucide_landmark
+    "landmark" to R.drawable.lucide_landmark,
+    "trending_up" to R.drawable.lucide_trending_up
 )
 
 fun iconFor(key: String): Int = iconMap[key] ?: R.drawable.lucide_package
@@ -62,3 +63,5 @@ fun defaultCategoryIcon(name: String): String = when (name) {
 fun normCategoryIcon(raw: String, name: String): String = if (iconMap.containsKey(raw)) raw else defaultCategoryIcon(name)
 fun normGoalIcon(raw: String): String = if (iconMap.containsKey(raw)) raw else "target"
 fun normAvatar(raw: String): String = if (raw in avatarIconKeys) raw else "user"
+
+val incomeIconKeys = listOf("banknote", "briefcase", "laptop", "trending_up", "gift", "credit_card", "wallet", "star", "shopping_bag", "heart", "house", "activity")
