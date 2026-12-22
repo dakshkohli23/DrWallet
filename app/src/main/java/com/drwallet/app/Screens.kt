@@ -25,6 +25,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -154,37 +161,8 @@ fun AccountCard(
 ) {
     val c = Color(a.color)
     val fg = if (c.luminance() > 0.55f) Color(0xFF111111) else Color.White
-    val shape = RoundedCornerShape(26.dp)
-    val credit = a.kind == "credit"
-    val shown = if (credit) (-balance).coerceAtLeast(0.0) else balance
-    val kindLabel = if (a.kind == "cash") "CASH" else if (a.kind == "credit") "CREDIT" else if (a.kind == "upi") "UPI" else "DEBIT"
-    Column(
-        modifier
-            .tap(onClick)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(c, lerp(c, Color.Black, 0.6f))))
-            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), shape)
-            .padding(20.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BankBadge(a.name, a.bank, a.color, 34.dp, flat = fg)
-            Spacer(Modifier.width(10.dp))
-            Text(a.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(kindLabel, color = fg, fontWeight = FontWeight.Black, fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(if (credit) "Outstanding" else "Current Balance", color = fg.copy(alpha = 0.75f), fontSize = 12.sp)
-        Text(if (hide) DOTS else fmt(shown), color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Text(mask(a), color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
-            if (spent != null) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Spent this month", color = fg.copy(alpha = 0.75f), fontSize = 10.sp)
-                    Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+    Column(modifier.tap(onClick).glassFace(c, 26.dp)) {
+        GlassCardContent(a, fg, balance, hide, spent, false)
     }
 }
 
@@ -381,7 +359,17 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                     modifier = Modifier.padding(vertical = 12.dp)
                                 )
                             }
-                            TxGroups(d, listTx) { t -> nav.openTx(t.type, t) }
+                            Column(
+                                Modifier
+                                    .heightIn(max = 340.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                TxGroups(d, listTx) { t -> nav.openTx(t.type, t) }
+                            }
+                            if (listTx.size > 5) {
+                                Spacer(Modifier.height(6.dp))
+                                Text("Latest " + listTx.size + " • scroll for more", color = pal.muted, fontSize = 10.sp)
+                            }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -655,31 +643,9 @@ fun DailyTrendCard(txs: List<Tx>) {
                 Text("Daily trend", color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("Your spending", color = ink.copy(alpha = 0.6f), fontSize = 12.sp)
             }
-            Box {
-                Row(
-                    Modifier
-                        .tap { menu = true }
-                        .clip(RoundedCornerShape(50))
-                        .background(ink.copy(alpha = 0.10f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(periods[period], color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Spacer(Modifier.width(4.dp))
-                    LIcon(R.drawable.lucide_chevron_down, ink, 16.dp)
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    periods.forEachIndexed { i, p ->
-                        DropdownMenuItem(
-                            text = { Text(p) },
-                            onClick = {
-                                period = i
-                                selRaw = -1
-                                menu = false
-                            }
-                        )
-                    }
-                }
+            ThemedDropdown(periods, period, ink) {
+                period = it
+                selRaw = -1
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -1531,6 +1497,9 @@ fun SettingsScreen(d: AppData, nav: Nav) {
         }
         Spacer(Modifier.height(16.dp))
 
+        UpdateCard()
+        Spacer(Modifier.height(16.dp))
+
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1855,7 +1824,8 @@ fun MiniCard(a: Account, balance: Double, caption: String, hide: Boolean, cash: 
             .tap(onClick)
             .clip(shape)
             .background(Color(0xFF131316))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.02f))))
+            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), shape)
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1968,8 +1938,7 @@ fun StackFace(
                 .fillMaxWidth()
                 .height(90.dp)
                 .tap { if (next != null) onCycle() }
-                .clip(RoundedCornerShape(28.dp))
-                .background(backColor)
+                .glassFace(backColor, 28.dp, soft = true)
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
@@ -1990,42 +1959,12 @@ fun StackFace(
                 .padding(top = 40.dp)
                 .fillMaxWidth()
                 .tap(onCycle)
-                .clip(RoundedCornerShape(28.dp))
-                .background(color)
+                .glassFace(color, 28.dp)
         ) {
-            Column(Modifier.padding(20.dp)) {
-                if (acc != null) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        BankBadge(acc.name, acc.bank, acc.color, 34.dp, flat = fg)
-                        Spacer(Modifier.width(10.dp))
-                        Text(acc.name, color = fg, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(mask(acc), color = fg, fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                        Column {
-                            Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.8f), fontSize = 13.sp)
-                            val bal = balanceOf(d, acc)
-                            Text(if (hide) DOTS else fmt(if (credit) (-bal).coerceAtLeast(0.0) else bal), color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            if (acc.expiry.isNotEmpty()) {
-                                Text("Exp. Date", color = fg.copy(alpha = 0.8f), fontSize = 11.sp)
-                                Text(acc.expiry, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            } else {
-                                Text("Spent this month", color = fg.copy(alpha = 0.8f), fontSize = 11.sp)
-                                Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Box(Modifier.height(54.dp), contentAlignment = Alignment.CenterStart) {
-                        Column {
-                            Text("Name", color = fg.copy(alpha = 0.8f), fontSize = 11.sp)
-                            Text(d.prefs.name, color = fg, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                } else {
+            if (acc != null) {
+                GlassCardContent(acc, fg, balanceOf(d, acc), hide, null, true)
+            } else {
+                Column(Modifier.padding(20.dp)) {
                     Spacer(Modifier.height(8.dp))
                     Text("No " + word + " card yet", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
@@ -2059,6 +1998,133 @@ fun StackFace(
                     Spacer(Modifier.width(8.dp))
                     Text("Add Card", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Spacer(Modifier.width(6.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Dropdown that follows the app theme: rounded, raised, with the chosen option highlighted. */
+@Composable
+fun ThemedDropdown(options: List<String>, selected: Int, ink: Color, onSelect: (Int) -> Unit) {
+    val pal = LocalPal.current
+    var open by remember { mutableStateOf(false) }
+    val rot by animateFloatAsState(targetValue = if (open) 180f else 0f, animationSpec = tween(220))
+    val offY = with(LocalDensity.current) { 44.dp.roundToPx() }
+    Box {
+        Row(
+            Modifier
+                .tap { open = true }
+                .height(36.dp)
+                .clip(RoundedCornerShape(50))
+                .background(ink.copy(alpha = 0.10f))
+                .border(1.dp, ink.copy(alpha = 0.14f), RoundedCornerShape(50))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(options[selected], color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.graphicsLayer { rotationZ = rot }) {
+                LIcon(R.drawable.lucide_chevron_down, ink, 16.dp)
+            }
+        }
+        if (open) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, offY),
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                var shown by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { shown = true }
+                val t by animateFloatAsState(targetValue = if (shown) 1f else 0f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+                Column(
+                    Modifier
+                        .graphicsLayer {
+                            alpha = t
+                            scaleX = 0.9f + 0.1f * t
+                            scaleY = 0.9f + 0.1f * t
+                            transformOrigin = TransformOrigin(1f, 0f)
+                        }
+                        .shadow(18.dp, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(pal.dialog)
+                        .border(1.dp, pal.edgeA, RoundedCornerShape(20.dp))
+                        .padding(8.dp)
+                        .width(IntrinsicSize.Max)
+                ) {
+                    options.forEachIndexed { i, o ->
+                        val on = i == selected
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .tap {
+                                    onSelect(i)
+                                    open = false
+                                }
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (on) Purple.copy(alpha = 0.16f) else Color.Transparent)
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                o,
+                                color = if (on) Purple else pal.text,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (on) {
+                                Spacer(Modifier.width(12.dp))
+                                LIcon(R.drawable.lucide_check, Purple, 16.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Shared inside of a card face: number and badge on top, balance in the middle, card name at the bottom. */
+@Composable
+fun GlassCardContent(a: Account, fg: Color, balance: Double, hide: Boolean, spent: Double?, reserveNotch: Boolean) {
+    val credit = a.kind == "credit"
+    val shown = if (credit) (-balance).coerceAtLeast(0.0) else balance
+    val m = mask(a)
+    val kindWord = if (a.kind == "cash") "CASH" else if (a.kind == "credit") "CREDIT" else if (a.kind == "upi") "UPI" else "DEBIT"
+    Column(Modifier.padding(20.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (m.isNotEmpty()) m else kindWord, color = fg.copy(alpha = 0.9f), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
+            if (a.expiry.isNotEmpty()) {
+                Text("Exp " + a.expiry, color = fg.copy(alpha = 0.85f), fontSize = 12.sp)
+                Spacer(Modifier.width(10.dp))
+            }
+            BankBadge(a.name, a.bank, a.color, 30.dp, flat = fg)
+        }
+        Spacer(Modifier.height(14.dp))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.75f), fontSize = 11.sp)
+            Text(if (hide) DOTS else fmt(shown), color = fg, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().height(if (reserveNotch) 54.dp else 38.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text("Card Name", color = fg.copy(alpha = 0.7f), fontSize = 11.sp)
+                Text(
+                    a.name,
+                    color = fg,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (reserveNotch) Modifier.fillMaxWidth(0.55f) else Modifier
+                )
+            }
+            if (!reserveNotch && spent != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Spent this month", color = fg.copy(alpha = 0.7f), fontSize = 10.sp)
+                    Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

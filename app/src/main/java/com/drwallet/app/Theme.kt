@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -532,4 +533,28 @@ fun AddPill(label: String, onClick: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     }
+}
+
+/** A card face with a little glass: colour gradient, soft sheen, a glowing corner and a bright edge. */
+fun Modifier.glassFace(c: Color, radius: Dp = 26.dp, soft: Boolean = false): Modifier {
+    val shape = RoundedCornerShape(radius)
+    val light = c.luminance() > 0.55f
+    val end = lerp(c, Color.Black, if (light) 0.16f else 0.5f)
+    val a = if (soft) 0.85f else 1f
+    return this
+        .clip(shape)
+        .background(Brush.linearGradient(listOf(c.copy(alpha = a), end.copy(alpha = a))))
+        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.03f), Color.White.copy(alpha = 0.12f))))
+        .drawBehind {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                    center = Offset(size.width * 0.9f, 0f),
+                    radius = size.width * 0.55f
+                ),
+                radius = size.width * 0.55f,
+                center = Offset(size.width * 0.9f, 0f)
+            )
+        }
+        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.06f))), shape)
 }

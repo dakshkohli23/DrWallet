@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,6 +114,20 @@ fun App() {
     var draftAttach by remember { mutableStateOf("") }
     var editBill by remember { mutableStateOf<Bill?>(null) }
     var newKind by remember { mutableStateOf("debit") }
+    val upd = remember { UpdateState() }
+    var showUpdate by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        delay(3000)
+        val sp = ctx.getSharedPreferences("drwallet", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - sp.getLong("update_check", 0L) > 6L * 3600L * 1000L) {
+            checkUpdate(ctx, upd, true)
+            sp.edit().putLong("update_check", now).apply()
+            if (upd.status == "available") showUpdate = true
+        }
+    }
 
     fun goBack() {
         overlay = when (overlay) {
@@ -221,7 +237,7 @@ fun App() {
     )
     val key = if (overlay != "") overlay else "tab$tab"
 
-    CompositionLocalProvider(LocalPal provides pal, LocalCur provides cur) {
+    CompositionLocalProvider(LocalPal provides pal, LocalCur provides cur, LocalUpdate provides upd) {
         val scheme = if (data.prefs.dark) {
             darkColorScheme(primary = Purple, background = pal.bg1, surface = pal.dialog)
         } else {
@@ -229,6 +245,15 @@ fun App() {
         }
         MaterialTheme(colorScheme = scheme) {
             SystemBars(data.prefs.dark || key == "tab0", data.prefs.dark)
+            if (showUpdate && upd.info != null) {
+                AppDialog("Update available", { showUpdate = false }, "Install", {
+                    showUpdate = false
+                    overlay = "profile"
+                    scope.launch { downloadAndInstall(ctx, upd) }
+                }) {
+                    Text("Version " + (upd.info?.title ?: "") + " is ready. Dr. Wallet will download it and Android will ask you to confirm the install. Your data stays.", color = pal.muted)
+                }
+            }
             GlassBackground {
                 Box(
                     Modifier
