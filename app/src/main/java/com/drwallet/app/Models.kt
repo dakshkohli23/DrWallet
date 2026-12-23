@@ -321,7 +321,7 @@ val accentChoices: List<Long> = listOf(0xFF9B40DE, 0xFFFFD25E, 0xFF2EC4B6, 0xFFF
 private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97, 0xFFFF6B7A, 0xFF4F8CFF)
 
 
-data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long, val kind: String = "debit", val expiry: String = "")
+data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long, val kind: String = "debit", val expiry: String = "", val network: String = "")
 data class Category(val name: String, val icon: String, val budget: Double, val type: String = "expense")
 data class Tx(
     val id: Long,
@@ -397,7 +397,7 @@ fun parseData(o: JSONObject): AppData {
         val rawColor = if (x.has("colorHex")) x.getLong("colorHex") else legacyColors[x.optInt("color", 0) % legacyColors.size]
         val color = if (rawColor == 0xFF8E60FF) 0xFF9B40DE else rawColor
         val bankKey = x.optString("bank", "")
-        Account(x.getLong("id"), x.getString("name"), bankKey, x.optString("last4", ""), x.getDouble("opening"), color, x.optString("kind", "").ifEmpty { inferKind(bankKey) }, x.optString("exp", ""))
+        Account(x.getLong("id"), x.getString("name"), bankKey, x.optString("last4", ""), x.getDouble("opening"), color, x.optString("kind", "").ifEmpty { inferKind(bankKey) }, x.optString("exp", ""), x.optString("net", ""))
     }.toMutableList()
     val cats = o.getJSONArray("categories").objs().map { x ->
         Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0), x.optString("type", "expense"))
@@ -445,7 +445,7 @@ fun toJson(d: AppData): JSONObject {
     val o = JSONObject()
     val a = JSONArray()
     for (x in d.accounts) {
-        a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color).put("kind", x.kind).put("exp", x.expiry))
+        a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color).put("kind", x.kind).put("exp", x.expiry).put("net", x.network))
     }
     val c = JSONArray()
     for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget).put("type", x.type))

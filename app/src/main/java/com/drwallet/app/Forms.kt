@@ -234,6 +234,7 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
     var name by remember { mutableStateOf(editing?.name ?: (if (initialKind == "cash") "Cash" else "")) }
     var last4 by remember { mutableStateOf(editing?.last4 ?: "") }
     var expiry by remember { mutableStateOf(editing?.expiry ?: "") }
+    var network by remember { mutableStateOf(editing?.network ?: "") }
     var opening by remember { mutableStateOf(if (editing != null) numText(Math.abs(editing.opening)) else "") }
     var color by remember { mutableStateOf(editing?.color ?: accentChoices[0]) }
     var picked by remember { mutableStateOf(editing != null) }
@@ -248,7 +249,8 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
         opening.toDoubleOrNull() ?: 0.0,
         eff,
         kind,
-        expiry
+        expiry,
+        network
     )
     val txCount = if (editing != null) d.txs.count { it.accountId == editing.id || it.toAccountId == editing.id } else 0
     val kindWord = if (kind == "cash") "cash" else if (kind == "credit") "credit card" else if (kind == "upi") "wallet" else "debit card"
@@ -299,6 +301,14 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
                 { v -> if (v.length <= 5 && v.all { it.isDigit() || it == '/' }) expiry = v },
                 "Expiry date MM/YY (optional)"
             )
+            Spacer(Modifier.height(12.dp))
+            Text("Card network", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("visa" to "Visa", "mastercard" to "Mastercard", "rupay" to "RuPay", "amex" to "Amex", "" to "None").forEach { (k, label) ->
+                    Chip(label, network == k) { network = k }
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         GField(
@@ -337,7 +347,8 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
                     if (kind == "credit") -opn else opn,
                     eff,
                     kind,
-                    if (kind == "debit" || kind == "credit") expiry else ""
+                    if (kind == "debit" || kind == "credit") expiry else "",
+                    if (kind == "debit" || kind == "credit") network else ""
                 )
                 val list = if (editing != null) d.accounts.map { if (it.id == acc.id) acc else it } else d.accounts + acc
                 nav.commit(d.copy(accounts = list))

@@ -159,11 +159,16 @@ fun AccountCard(
     spent: Double? = null,
     onClick: () -> Unit
 ) {
-    val c = Color(a.color)
-    val fg = if (c.luminance() > 0.55f) Color(0xFF111111) else Color.White
-    Column(modifier.tap(onClick).glassFace(c, 26.dp)) {
-        GlassCardContent(a, fg, balance, hide, spent, false)
-    }
+    CardFace(
+        a = a,
+        balance = balance,
+        kind = a.kind,
+        hide = hide,
+        spent = spent ?: 0.0,
+        notch = false,
+        onAdd = {},
+        modifier = modifier.tap(onClick).height(184.dp)
+    )
 }
 
 @Composable
@@ -1870,17 +1875,26 @@ fun KindStack(
     var idx by remember(kind) { mutableStateOf(0) }
     val sel = if (list.isEmpty()) 0 else idx.coerceIn(0, list.size - 1)
     Column {
-        AnimatedContent(
-            targetState = sel,
-            transitionSpec = {
-                (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.93f)) togetherWith
-                    (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 1.04f))
+        Box(
+            Modifier.drawBehind {
+                val w = size.width
+                val h = size.height
+                drawCircle(Color(0xFF22C8C0), radius = w * 0.16f, center = Offset(w * 0.12f, h * 0.88f))
+                drawCircle(Color(0xFFFF7A5C), radius = w * 0.07f, center = Offset(w * 0.94f, h * 0.46f))
             }
-        ) { i ->
-            StackFace(d, kind, list, i, hide, { if (list.size > 1) idx = (i + 1) % list.size else if (list.size == 1) onOpen(list[0]) }, onAdd)
+        ) {
+            AnimatedContent(
+                targetState = sel,
+                transitionSpec = {
+                    (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.95f)) togetherWith
+                        (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 1.03f))
+                }
+            ) { i ->
+                StackFace(d, kind, list, i, hide, { if (list.size > 1) idx = (i + 1) % list.size else if (list.size == 1) onOpen(list[0]) }, onAdd)
+            }
         }
         if (list.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     list.indices.forEach { j ->
@@ -1905,100 +1919,6 @@ fun KindStack(
                     fontSize = 13.sp,
                     modifier = Modifier.noRipple { onOpen(list[sel]) }
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun StackFace(
-    d: AppData,
-    kind: String,
-    list: List<Account>,
-    i: Int,
-    hide: Boolean,
-    onCycle: () -> Unit,
-    onAdd: () -> Unit
-) {
-    val pal = LocalPal.current
-    val b = monthBounds(0)
-    val word = if (kind == "credit") "credit" else "debit"
-    val acc = list.getOrNull(i)
-    val next = if (list.size > 1) list[(i + 1) % list.size] else null
-    val color = if (acc != null) Color(acc.color) else Purple
-    val fg = if (color.luminance() > 0.55f) Color(0xFF111111) else Color.White
-    val backColor = if (next != null) Color(next.color) else Amber
-    val backFg = if (backColor.luminance() > 0.55f) Color(0xFF111111) else Color.White
-    val spent = if (acc != null) d.txs.filter { it.accountId == acc.id && it.type == "expense" && it.date >= b.first && it.date < b.second }.sumOf { it.amount } else 0.0
-    val credit = kind == "credit"
-
-    Box(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(90.dp)
-                .tap { if (next != null) onCycle() }
-                .glassFace(backColor, 28.dp, soft = true)
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            if (next != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BankBadge(next.name, next.bank, next.color, 20.dp, flat = backFg)
-                    Spacer(Modifier.width(8.dp))
-                    Text(next.name, color = backFg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
-                }
-                Text(mask(next), color = backFg, fontSize = 13.sp)
-            } else {
-                Text(word.replaceFirstChar { it.uppercase() } + " card", color = backFg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-        }
-        Box(
-            Modifier
-                .padding(top = 40.dp)
-                .fillMaxWidth()
-                .tap(onCycle)
-                .glassFace(color, 28.dp)
-        ) {
-            if (acc != null) {
-                GlassCardContent(acc, fg, balanceOf(d, acc), hide, null, true)
-            } else {
-                Column(Modifier.padding(20.dp)) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("No " + word + " card yet", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Tap Add Card to start", color = fg.copy(alpha = 0.8f), fontSize = 13.sp)
-                    Spacer(Modifier.height(54.dp))
-                }
-            }
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .background(pal.bg1, RoundedCornerShape(topStart = 28.dp))
-                    .padding(start = 8.dp, top = 8.dp)
-            ) {
-                Row(
-                    Modifier
-                        .tap(onAdd)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (pal.dark) Color(0xFF1E1E1E) else Color.Black)
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(if (pal.dark) Color(0xFF333333) else Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LIcon(R.drawable.lucide_plus, if (pal.dark) Color.White else Color.Black, 20.dp)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text("Add Card", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Spacer(Modifier.width(6.dp))
-                }
             }
         }
     }
