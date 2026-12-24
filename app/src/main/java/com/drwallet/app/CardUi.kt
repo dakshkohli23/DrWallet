@@ -108,6 +108,9 @@ fun Modifier.glassBlobs(base: Color, shape: Shape): Modifier {
         .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.5f))), shape)
 }
 
+/** The bank the card belongs to (falls back to the name entered for the card). */
+fun bankNameOf(a: Account): String = banks.firstOrNull { it.key == a.bank && it.kind != "cash" }?.name ?: a.name
+
 /** Payment network mark: VISA, RuPay, Mastercard or AMEX. */
 @Composable
 fun NetworkMark(net: String, onLight: Boolean, height: Dp = 22.dp) {
@@ -186,7 +189,9 @@ fun StripFace(a: Account?, word: String, dark: Boolean, modifier: Modifier) {
         ) {
             if (a != null) {
                 if (a.network.isNotEmpty()) {
-                    NetworkMark(a.network, light, 20.dp)
+                    Box(Modifier.size(width = 62.dp, height = 28.dp), contentAlignment = Alignment.CenterStart) {
+                        NetworkMark(a.network, light, 20.dp)
+                    }
                 } else {
                     Text(a.name, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
@@ -227,42 +232,49 @@ fun CardFace(
                     .fillMaxSize()
                     .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(width = 62.dp, height = 32.dp), contentAlignment = Alignment.CenterStart) {
+                        if (a.network.isNotEmpty()) {
+                            NetworkMark(a.network, light, 22.dp)
+                        } else {
+                            BankBadge(a.name, a.bank, a.color, 30.dp, flat = fg)
+                        }
+                    }
                     if (a.network.isNotEmpty()) {
-                        NetworkMark(a.network, light, 22.dp)
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(6.dp))
                         LIcon(R.drawable.ic_contactless, fg.copy(alpha = 0.9f), 22.dp)
-                    } else {
-                        BankBadge(a.name, a.bank, a.color, 30.dp, flat = fg)
                     }
                     Spacer(Modifier.weight(1f))
                     MaskedNumber(a, fg)
                 }
                 Spacer(Modifier.height(14.dp))
+                val amountText = if (hide) "••••••" else fmt(if (credit) (-balance).coerceAtLeast(0.0) else balance)
+                val amountSp = if (amountText.length <= 9) 30 else if (amountText.length <= 11) 27 else if (amountText.length <= 13) 24 else 21
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
                         Text(
-                            if (hide) "••••••" else fmt(if (credit) (-balance).coerceAtLeast(0.0) else balance),
+                            amountText,
                             color = fg,
-                            fontSize = 30.sp,
+                            fontSize = amountSp.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End) {
+                    Column(Modifier.width(96.dp), horizontalAlignment = Alignment.End) {
                         if (a.expiry.isNotEmpty()) {
                             Text("Exp. Date", color = fg.copy(alpha = 0.85f), fontSize = 11.sp)
-                            Text(a.expiry, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            Text(a.expiry, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                         } else {
                             Text("This month", color = fg.copy(alpha = 0.85f), fontSize = 11.sp)
-                            Text(if (hide) "••••" else fmt(spent), color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(if (hide) "••••" else fmt(spent), color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                         }
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    a.name,
+                    bankNameOf(a),
                     color = fg,
                     fontSize = 15.sp,
                     maxLines = 1,

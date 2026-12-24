@@ -47,7 +47,7 @@ val categoryIconKeys = listOf(
     "receipt", "package", "credit_card", "wrench", "music", "activity"
 )
 val goalIconKeys = listOf("target", "plane", "house", "car", "laptop", "smartphone", "gift", "graduation_cap", "sun", "shield", "star", "heart")
-val avatarIconKeys = listOf("user", "star", "heart", "sun", "moon", "target", "wallet", "landmark")
+val avatarIconKeys = listOf("av01", "av02", "av03", "av04", "av05", "av06", "av07", "av08", "av09", "av10", "av11", "av12")
 
 fun defaultCategoryIcon(name: String): String = when (name) {
     "Food" -> "utensils"
@@ -62,6 +62,6 @@ fun defaultCategoryIcon(name: String): String = when (name) {
 
 fun normCategoryIcon(raw: String, name: String): String = if (iconMap.containsKey(raw)) raw else defaultCategoryIcon(name)
 fun normGoalIcon(raw: String): String = if (iconMap.containsKey(raw)) raw else "target"
-fun normAvatar(raw: String): String = if (raw in avatarIconKeys) raw else "user"
+fun normAvatar(raw: String): String = if (raw in avatarIconKeys) raw else "av01"
 
 val incomeIconKeys = listOf("banknote", "briefcase", "laptop", "trending_up", "gift", "credit_card", "wallet", "star", "shopping_bag", "heart", "house", "activity")

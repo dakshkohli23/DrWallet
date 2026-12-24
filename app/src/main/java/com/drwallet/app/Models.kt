@@ -387,7 +387,7 @@ fun defaultData() = AppData(
     goals = emptyList(),
     friends = emptyList(),
     splits = emptyList(),
-    prefs = UserPrefs("Friend", "user", "INR", true, false)
+    prefs = UserPrefs("Friend", "av01", "INR", true, false)
 )
 
 private fun JSONArray.objs(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }

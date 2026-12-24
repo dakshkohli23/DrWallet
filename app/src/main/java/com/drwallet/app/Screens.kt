@@ -63,7 +63,7 @@ private const val DOTS = "••••••"
 // Shared rows / cards
 // =====================================================
 @Composable
-fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = true, onClick: () -> Unit) {
+fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = true, colorAmounts: Boolean = false, onClick: () -> Unit) {
     val pal = LocalPal.current
     val isTransfer = t.type == "transfer"
     val title = if (t.note.isBlank()) t.category else t.note
@@ -114,7 +114,7 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = 
         } else if (isTransfer) {
             Text(fmt(t.amount), color = Purple, fontWeight = FontWeight.Bold)
         } else {
-            Text("-" + fmt(t.amount), color = pal.text, fontWeight = FontWeight.Bold)
+            Text("-" + fmt(t.amount), color = if (colorAmounts) Red else pal.text, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -146,7 +146,7 @@ fun TxGroups(d: AppData, list: List<Tx>, onClick: (Tx) -> Unit) {
                 )
             }
         }
-        TxRow(d, t, showDate = false) { onClick(t) }
+        TxRow(d, t, showDate = false, colorAmounts = true) { onClick(t) }
     }
 }
 
@@ -291,7 +291,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                 .frost(26.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            LIcon(iconFor(d.prefs.avatar), Color.White, 26.dp)
+                            AvatarImage(d.prefs.avatar, 52.dp)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
@@ -1436,7 +1436,7 @@ fun SettingsScreen(d: AppData, nav: Nav) {
                         .background(Purple.copy(alpha = 0.3f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    LIcon(iconFor(d.prefs.avatar), Purple, 32.dp)
+                    AvatarImage(d.prefs.avatar, 64.dp)
                 }
                 Spacer(Modifier.width(14.dp))
                 GField(d.prefs.name, { v -> nav.commit(d.copy(prefs = d.prefs.copy(name = v.take(20)))) }, "Your name", Modifier.weight(1f))
@@ -1452,10 +1452,10 @@ fun SettingsScreen(d: AppData, nav: Nav) {
                             .size(46.dp)
                             .tap { nav.commit(d.copy(prefs = d.prefs.copy(avatar = k))) }
                             .clip(CircleShape)
-                            .background(if (on) Purple else pal.chip),
+                            .then(if (on) Modifier.border(2.dp, Purple, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center
                     ) {
-                        LIcon(iconFor(k), if (on) Color.White else pal.text, 22.dp)
+                        AvatarImage(k, 46.dp)
                     }
                 }
             }
@@ -1566,18 +1566,6 @@ fun BalanceHeader(total: Double, hide: Boolean, cur: Currency, onEye: () -> Unit
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
-            Spacer(Modifier.width(10.dp))
-            Row(
-                Modifier
-                    .tap(onCurrency)
-                    .frost(16.dp)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(cur.code, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Spacer(Modifier.width(2.dp))
-                LIcon(R.drawable.lucide_chevron_down, Color.White.copy(alpha = 0.8f), 14.dp)
-            }
         }
     }
 }
@@ -1624,7 +1612,7 @@ fun MoneyTile(
             Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
         }
         Spacer(Modifier.height(5.dp))
-        Text(value, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1)
+        Text(value, color = tint, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1)
     }
 }
 
@@ -1875,14 +1863,7 @@ fun KindStack(
     var idx by remember(kind) { mutableStateOf(0) }
     val sel = if (list.isEmpty()) 0 else idx.coerceIn(0, list.size - 1)
     Column {
-        Box(
-            Modifier.drawBehind {
-                val w = size.width
-                val h = size.height
-                drawCircle(Color(0xFF22C8C0), radius = w * 0.16f, center = Offset(w * 0.12f, h * 0.88f))
-                drawCircle(Color(0xFFFF7A5C), radius = w * 0.07f, center = Offset(w * 0.94f, h * 0.46f))
-            }
-        ) {
+        Box {
             AnimatedContent(
                 targetState = sel,
                 transitionSpec = {
