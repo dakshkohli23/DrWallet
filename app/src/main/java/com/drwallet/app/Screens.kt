@@ -157,6 +157,7 @@ fun AccountCard(
     hide: Boolean,
     modifier: Modifier = Modifier,
     spent: Double? = null,
+    holder: String = a.holder,
     onClick: () -> Unit
 ) {
     CardFace(
@@ -165,9 +166,11 @@ fun AccountCard(
         kind = a.kind,
         hide = hide,
         spent = spent ?: 0.0,
+        holder = holder,
         notch = false,
         onAdd = {},
-        modifier = modifier.tap(onClick).height(184.dp)
+        modifier = modifier.height(184.dp),
+        onClick = onClick
     )
 }
 
@@ -252,7 +255,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
     var showAllBills by remember { mutableStateOf(false) }
     val alerts = remember(d) { buildAlerts(d, cur) }
     val cardIdx = selCard.coerceIn(0, d.accounts.size - 1)
-    val listTx = d.txs.filter { tabSel < 0 || it.type == (if (tabSel == 0) "income" else "expense") }.sortedByDescending { it.date }.take(10)
+    val listTx = d.txs.filter { tabSel < 0 || it.type == (if (tabSel == 0) "income" else "expense") }.sortedByDescending { it.date }.take(5)
     val trend = remember(d.txs, d.accounts) { buildTrend(d) }
     val health = remember(d) { buildHealth(d) }
     val tips = remember(d) { buildTips(d, health, cur) }
@@ -347,6 +350,26 @@ fun HomeScreen(d: AppData, nav: Nav) {
                         .fillMaxWidth()
                         .padding(start = 20.dp, end = 20.dp, bottom = 130.dp)
                 ) {
+                    // quick access
+                    Reveal(0) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .glass(28.dp)
+                                .padding(18.dp)
+                        ) {
+                            SectionTitle("Quick Access")
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                QuickAction(R.drawable.lucide_arrow_up_right, "Expense") { nav.openTx("expense", null) }
+                                QuickAction(R.drawable.lucide_arrow_down_left, "Income") { nav.openTx("income", null) }
+                                QuickAction(R.drawable.lucide_target, "Goals") { nav.openGoals() }
+                                QuickAction(R.drawable.lucide_users, "Split") { nav.openSplits() }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+
                     // transactions: grouped by day, newest first
                     Reveal(0) {
                         Column(
@@ -364,31 +387,13 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                     modifier = Modifier.padding(vertical = 12.dp)
                                 )
                             }
-                            Column(
-                                Modifier
-                                    .heightIn(max = 340.dp)
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                TxGroups(d, listTx) { t -> nav.openTx(t.type, t) }
-                            }
-                            if (listTx.size > 5) {
-                                Spacer(Modifier.height(6.dp))
-                                Text("Latest " + listTx.size + " • scroll for more", color = pal.muted, fontSize = 10.sp)
-                            }
+                            TxGroups(d, listTx) { t -> nav.openTx(t.type, t) }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
 
                     // daily trend graph
                     Reveal(1) { DailyTrendCard(d.txs) }
-                    Spacer(Modifier.height(16.dp))
-
-                    // contacts
-                    Reveal(2) { ContactsCard(d, nav) }
-                    Spacer(Modifier.height(16.dp))
-
-                    // balance trend against last month
-                    Reveal(2) { TrendCard(trend, d.txs.isNotEmpty()) }
                     Spacer(Modifier.height(16.dp))
 
                     // upcoming bills
@@ -399,7 +404,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                 .glass(28.dp)
                                 .padding(18.dp)
                         ) {
-                            SectionTitle("Upcoming bills", "Add bill") { nav.openBill(null) }
+                            SectionTitle("Upcoming Bills", "Add bill") { nav.openBill(null) }
                             Spacer(Modifier.height(6.dp))
                             if (bills.isEmpty()) {
                                 Text("Add rent, electricity, subscriptions and more to get reminders.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
@@ -472,6 +477,14 @@ fun HomeScreen(d: AppData, nav: Nav) {
                             }
                         }
                     }
+                    Spacer(Modifier.height(16.dp))
+
+                    // contacts
+                    Reveal(2) { ContactsCard(d, nav) }
+                    Spacer(Modifier.height(16.dp))
+
+                    // balance trend against last month
+                    Reveal(2) { TrendCard(trend, d.txs.isNotEmpty()) }
                     Spacer(Modifier.height(16.dp))
 
                     // savings goals
@@ -1171,9 +1184,9 @@ fun InsightsScreen(d: AppData, nav: Nav) {
     val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(bounds.first))
 
     Page("Insights") {
-        Segmented(listOf("Spending", "Cash flow"), seg) { seg = it }
+        Segmented(listOf("Spending", "Cash flow", "Calendar"), seg) { seg = it }
         Spacer(Modifier.height(14.dp))
-        if (seg != 1) {
+        if (seg == 0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconCircle(R.drawable.lucide_chevron_left, 40.dp) { off -= 1 }
                 Text(
@@ -1194,6 +1207,7 @@ fun InsightsScreen(d: AppData, nav: Nav) {
             when (s) {
                 0 -> SpendingPane(d, off)
                 1 -> CashflowPane(d)
+                2 -> CalendarPane(d)
                 else -> BudgetsPane(d, off, nav)
             }
         }
@@ -1573,8 +1587,8 @@ fun BalanceHeader(total: Double, hide: Boolean, cur: Currency, onEye: () -> Unit
 @Composable
 fun IncomeExpenseTabs(sel: Int, income: String, expense: String, onSel: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MoneyTile("Money In", income, R.drawable.lucide_arrow_down_left, Green, sel == 0, Modifier.weight(1f)) { onSel(0) }
-        MoneyTile("Money Out", expense, R.drawable.lucide_arrow_up_right, Red, sel == 1, Modifier.weight(1f)) { onSel(1) }
+        MoneyTile("Income", income, R.drawable.lucide_arrow_down_left, Green, sel == 0, Modifier.weight(1f)) { onSel(0) }
+        MoneyTile("Expense", expense, R.drawable.lucide_arrow_up_right, Red, sel == 1, Modifier.weight(1f)) { onSel(1) }
     }
 }
 
@@ -1612,7 +1626,7 @@ fun MoneyTile(
             Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
         }
         Spacer(Modifier.height(5.dp))
-        Text(value, color = tint, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1)
+        Text(value, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1)
     }
 }
 
@@ -2026,6 +2040,172 @@ fun GlassCardContent(a: Account, fg: Color, balance: Double, hide: Boolean, spen
                 Column(horizontalAlignment = Alignment.End) {
                     Text("Spent this month", color = fg.copy(alpha = 0.7f), fontSize = 10.sp)
                     Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+// =====================================================
+// Analytics: monthly transaction calendar
+// =====================================================
+@Composable
+fun CalendarPane(d: AppData) {
+    val pal = LocalPal.current
+    val today = dayStart(System.currentTimeMillis())
+    var off by remember { mutableStateOf(0) }
+    var sel by remember { mutableStateOf(today) }
+    val bounds = monthBounds(off)
+    val first = bounds.first
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = first
+    val lead = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val days = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val rows = (lead + days + 6) / 7
+    val monthTx = d.txs.filter { it.date >= bounds.first && it.date < bounds.second }
+    val byDay = monthTx.groupBy { Calendar.getInstance().apply { timeInMillis = it.date }.get(Calendar.DAY_OF_MONTH) }
+    val title = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(first))
+    val selTx = d.txs.filter { dayStart(it.date) == sel }.sortedByDescending { it.date }
+    val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                IconCircle(R.drawable.lucide_chevron_left, 40.dp) {
+                    val n = off - 1
+                    off = n
+                    sel = if (n == 0) today else monthBounds(n).first
+                }
+                Spacer(Modifier.width(8.dp))
+                IconCircle(R.drawable.lucide_chevron_right, 40.dp) {
+                    val n = off + 1
+                    off = n
+                    sel = if (n == 0) today else monthBounds(n).first
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(Green))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Income", color = pal.muted, fontSize = 11.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(Red))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Expense", color = pal.muted, fontSize = 11.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(Purple))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Transfer", color = pal.muted, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                weekdays.forEach { w ->
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(w, color = pal.muted, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+            }
+            for (r in 0 until rows) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (cIdx in 0 until 7) {
+                        val dayNum = r * 7 + cIdx - lead + 1
+                        if (dayNum in 1..days) {
+                            val dayMs = dayStart(first + (dayNum - 1) * DAY_MS + DAY_MS / 2)
+                            val list = byDay[dayNum] ?: emptyList()
+                            val isSel = dayMs == sel
+                            val isToday = dayMs == today
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .tap { sel = dayMs }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSel) Purple.copy(alpha = 0.22f) else pal.chip)
+                                    .then(if (isSel) Modifier.border(1.5.dp, Purple, RoundedCornerShape(14.dp)) else Modifier),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    dayNum.toString(),
+                                    color = if (isToday) Purple else pal.text,
+                                    fontWeight = if (isToday || isSel) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp
+                                )
+                                if (list.isNotEmpty()) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (list.any { it.type == "income" }) Box(Modifier.size(6.dp).clip(CircleShape).background(Green))
+                                        if (list.any { it.type == "expense" }) Box(Modifier.size(6.dp).clip(CircleShape).background(Red))
+                                        if (list.any { it.type == "transfer" }) Box(Modifier.size(6.dp).clip(CircleShape).background(Purple))
+                                        if (list.size > 2) Text(list.size.toString(), color = pal.muted, fontSize = 8.sp)
+                                    }
+                                }
+                            }
+                        } else {
+                            Spacer(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle(SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date(sel)))
+            Spacer(Modifier.height(6.dp))
+            if (selTx.isEmpty()) {
+                Text("No transactions on this day", color = pal.muted, modifier = Modifier.padding(vertical = 12.dp))
+            }
+            selTx.forEach { t ->
+                val typeLabel = if (t.type == "income") "Income" else if (t.type == "transfer") "Transfer" else "Expense"
+                val tint = if (t.type == "income") Green else if (t.type == "transfer") Purple else Red
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(pal.chip),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LIcon(txIcon(d, t), tint, 22.dp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (t.note.isBlank()) t.category else t.note, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row {
+                            Text(t.category + " • ", color = pal.muted, fontSize = 11.sp, maxLines = 1)
+                            Text(typeLabel, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        (if (t.type == "income") "+" else if (t.type == "expense") "-" else "") + fmt(t.amount),
+                        color = tint,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

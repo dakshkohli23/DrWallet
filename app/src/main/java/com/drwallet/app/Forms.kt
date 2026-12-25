@@ -235,6 +235,7 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
     var last4 by remember { mutableStateOf(editing?.last4 ?: "") }
     var expiry by remember { mutableStateOf(editing?.expiry ?: "") }
     var network by remember { mutableStateOf(editing?.network ?: "") }
+    var holder by remember { mutableStateOf(editing?.holder ?: "") }
     var opening by remember { mutableStateOf(if (editing != null) numText(Math.abs(editing.opening)) else "") }
     var color by remember { mutableStateOf(editing?.color ?: accentChoices[0]) }
     var picked by remember { mutableStateOf(editing != null) }
@@ -250,14 +251,15 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
         eff,
         kind,
         expiry,
-        network
+        network,
+        holder
     )
     val txCount = if (editing != null) d.txs.count { it.accountId == editing.id || it.toAccountId == editing.id } else 0
     val kindWord = if (kind == "cash") "cash" else if (kind == "credit") "credit card" else if (kind == "upi") "wallet" else "debit card"
     val kinds = listOf("cash" to "Cash", "debit" to "Debit card", "credit" to "Credit card", "upi" to "UPI & wallet")
 
     Page((if (editing == null) "Add " else "Edit ") + kindWord, onBack = nav.back, bottom = 40.dp) {
-        AccountCard(preview, if (kind == "credit") -preview.opening else preview.opening, false, Modifier.fillMaxWidth()) {}
+        AccountCard(preview, if (kind == "credit") -preview.opening else preview.opening, false, Modifier.fillMaxWidth(), holder = holder.ifBlank { d.prefs.name }) {}
         Spacer(Modifier.height(16.dp))
         Text("Type", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
@@ -301,6 +303,8 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
                 { v -> if (v.length <= 5 && v.all { it.isDigit() || it == '/' }) expiry = v },
                 "Expiry date MM/YY (optional)"
             )
+            Spacer(Modifier.height(12.dp))
+            GField(holder, { holder = it }, "Cardholder name (optional)")
             Spacer(Modifier.height(12.dp))
             Text("Card network", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
@@ -348,7 +352,8 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
                     eff,
                     kind,
                     if (kind == "debit" || kind == "credit") expiry else "",
-                    if (kind == "debit" || kind == "credit") network else ""
+                    if (kind == "debit" || kind == "credit") network else "",
+                    if (kind == "debit" || kind == "credit") holder.trim() else ""
                 )
                 val list = if (editing != null) d.accounts.map { if (it.id == acc.id) acc else it } else d.accounts + acc
                 nav.commit(d.copy(accounts = list))

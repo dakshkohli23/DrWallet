@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -106,6 +108,29 @@ fun Modifier.glassBlobs(base: Color, shape: Shape): Modifier {
             )
         }
         .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.5f))), shape)
+}
+
+/** Draws its content scaled to fit a fixed box, so every logo takes the same display area. */
+@Composable
+fun FitBox(width: Dp, height: Dp, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = Modifier.size(width, height)) { ms, c ->
+        val w = c.maxWidth
+        val h = c.maxHeight
+        val p = ms.first().measure(Constraints())
+        val sc = minOf(w.toFloat() / p.width.coerceAtLeast(1), h.toFloat() / p.height.coerceAtLeast(1))
+        layout(w, h) {
+            p.placeRelativeWithLayer((w - p.width) / 2, (h - p.height) / 2) {
+                scaleX = sc
+                scaleY = sc
+            }
+        }
+    }
+}
+
+/** Visa, Mastercard, RuPay and Amex marks, all shown in the same 56 x 22 area. */
+@Composable
+fun NetworkLogo(net: String, onLight: Boolean) {
+    FitBox(56.dp, 22.dp) { NetworkMark(net, onLight, 22.dp) }
 }
 
 /** The bank the card belongs to (falls back to the name entered for the card). */
@@ -190,7 +215,7 @@ fun StripFace(a: Account?, word: String, dark: Boolean, modifier: Modifier) {
             if (a != null) {
                 if (a.network.isNotEmpty()) {
                     Box(Modifier.size(width = 62.dp, height = 28.dp), contentAlignment = Alignment.CenterStart) {
-                        NetworkMark(a.network, light, 20.dp)
+                        NetworkLogo(a.network, light)
                     }
                 } else {
                     Text(a.name, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -204,7 +229,7 @@ fun StripFace(a: Account?, word: String, dark: Boolean, modifier: Modifier) {
     }
 }
 
-/** The front card. With notch = true it has the cut-out and the Add Card button. */
+/** The front card. With notch = true it has the cut-out and the separate Add Card button beside it. */
 @Composable
 fun CardFace(
     a: Account?,
@@ -212,9 +237,11 @@ fun CardFace(
     kind: String,
     hide: Boolean,
     spent: Double,
+    holder: String,
     notch: Boolean,
     onAdd: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     val pal = LocalPal.current
     val base0 = if (a != null) Color(a.color) else Purple
@@ -225,72 +252,79 @@ fun CardFace(
     val credit = (a?.kind ?: kind) == "credit"
     val word = if (kind == "credit") "credit" else "debit"
 
-    Box(modifier.glassBlobs(base, shape)) {
-        if (a != null) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
-            ) {
-                Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(width = 62.dp, height = 32.dp), contentAlignment = Alignment.CenterStart) {
-                        if (a.network.isNotEmpty()) {
-                            NetworkMark(a.network, light, 22.dp)
-                        } else {
-                            BankBadge(a.name, a.bank, a.color, 30.dp, flat = fg)
+    Box(modifier) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .tap(onClick)
+                .glassBlobs(base, shape)
+        ) {
+            if (a != null) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(width = 62.dp, height = 32.dp), contentAlignment = Alignment.CenterStart) {
+                            if (a.network.isNotEmpty()) {
+                                NetworkLogo(a.network, light)
+                            } else {
+                                BankBadge(a.name, a.bank, a.color, 30.dp, flat = fg)
+                            }
                         }
+                        if (a.network.isNotEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            LIcon(R.drawable.ic_contactless, fg.copy(alpha = 0.9f), 22.dp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        MaskedNumber(a, fg)
                     }
-                    if (a.network.isNotEmpty()) {
-                        Spacer(Modifier.width(6.dp))
-                        LIcon(R.drawable.ic_contactless, fg.copy(alpha = 0.9f), 22.dp)
+                    Spacer(Modifier.height(14.dp))
+                    val amountText = if (hide) "••••••" else fmt(if (credit) (-balance).coerceAtLeast(0.0) else balance)
+                    val amountSp = if (amountText.length <= 9) 30 else if (amountText.length <= 11) 27 else if (amountText.length <= 13) 24 else 21
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
+                            Text(
+                                amountText,
+                                color = fg,
+                                fontSize = amountSp.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Column(Modifier.width(96.dp), horizontalAlignment = Alignment.End) {
+                            if (a.expiry.isNotEmpty()) {
+                                Text("Exp. Date", color = fg.copy(alpha = 0.85f), fontSize = 11.sp)
+                                Text(a.expiry, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                            } else {
+                                Text("This month", color = fg.copy(alpha = 0.85f), fontSize = 11.sp)
+                                Text(if (hide) "••••" else fmt(spent), color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                            }
+                        }
                     }
                     Spacer(Modifier.weight(1f))
-                    MaskedNumber(a, fg)
+                    Text(
+                        holder,
+                        color = fg,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(if (notch) 0.6f else 1f)
+                    )
                 }
-                Spacer(Modifier.height(14.dp))
-                val amountText = if (hide) "••••••" else fmt(if (credit) (-balance).coerceAtLeast(0.0) else balance)
-                val amountSp = if (amountText.length <= 9) 30 else if (amountText.length <= 11) 27 else if (amountText.length <= 13) 24 else 21
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
-                        Text(
-                            amountText,
-                            color = fg,
-                            fontSize = amountSp.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    Column(Modifier.width(96.dp), horizontalAlignment = Alignment.End) {
-                        if (a.expiry.isNotEmpty()) {
-                            Text("Exp. Date", color = fg.copy(alpha = 0.85f), fontSize = 11.sp)
-                            Text(a.expiry, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                        } else {
-                            Text("This month", color = fg.copy(alpha = 0.85f), fontSize = 11.sp)
-                            Text(if (hide) "••••" else fmt(spent), color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                        }
-                    }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                ) {
+                    Text("No " + word + " card yet", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Tap Add Card to start", color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
                 }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    bankNameOf(a),
-                    color = fg,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(if (notch) 0.6f else 1f)
-                )
-            }
-        } else {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
-            ) {
-                Text("No " + word + " card yet", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text("Tap Add Card to start", color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
             }
         }
         if (notch) {
@@ -347,6 +381,7 @@ fun StackFace(
     val faceH = 184.dp
     val spent = if (acc != null) d.txs.filter { it.accountId == acc.id && it.type == "expense" && it.date >= b.first && it.date < b.second }.sumOf { it.amount } else 0.0
     val onStrip: () -> Unit = if (list.size > 1) onCycle else onAdd
+    val holder = if (acc != null) acc.holder.ifBlank { d.prefs.name } else ""
 
     Box(
         Modifier
@@ -372,13 +407,14 @@ fun StackFace(
             kind = kind,
             hide = hide,
             spent = spent,
+            holder = holder,
             notch = true,
             onAdd = onAdd,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(faceH)
-                .tap(onCycle)
+                .height(faceH),
+            onClick = onCycle
         )
     }
 }
