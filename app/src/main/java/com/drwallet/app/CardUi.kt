@@ -222,6 +222,8 @@ fun StripFace(a: Account?, word: String, dark: Boolean, modifier: Modifier) {
                 }
                 Spacer(Modifier.weight(1f))
                 MaskedNumber(a, fg, small = true)
+                Spacer(Modifier.width(8.dp))
+                BankBadge(a.name, a.bank, a.color, 22.dp, flat = fg)
             } else {
                 Text(word.replaceFirstChar { it.uppercase() } + " card", color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -306,14 +308,23 @@ fun CardFace(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        holder,
-                        color = fg,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(if (notch) 0.6f else 1f)
-                    )
+                    Column(Modifier.fillMaxWidth(if (notch) 0.6f else 1f)) {
+                        Text(
+                            bankNameOf(a),
+                            color = fg.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            holder,
+                            color = fg,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             } else {
                 Column(

@@ -429,6 +429,10 @@ fun GoalsBody(d: AppData, nav: Nav) {
     val now = System.currentTimeMillis()
 
     Column {
+        if (d.goals.isNotEmpty()) {
+            SavedSoFarCard(d.goals)
+            Spacer(Modifier.height(14.dp))
+        }
         if (d.goals.isEmpty()) {
             Text("No goals yet. Pick something to save for.", color = pal.muted)
             Spacer(Modifier.height(14.dp))
