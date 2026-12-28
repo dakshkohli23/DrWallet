@@ -25,7 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -437,60 +440,94 @@ fun GoalsBody(d: AppData, nav: Nav) {
             Text("No goals yet. Pick something to save for.", color = pal.muted)
             Spacer(Modifier.height(14.dp))
         }
-        d.goals.forEach { g ->
-            val frac = if (g.target > 0) (g.saved / g.target).toFloat() else 0f
-            val done = g.target > 0 && g.saved >= g.target
-            val daysLeft = if (g.deadline > 0) ((g.deadline - now) / DAY_MS).toInt() else -1
+        if (d.goals.isNotEmpty()) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-                    .glass(26.dp)
+                    .padding(bottom = 14.dp)
+                    .glass(28.dp)
                     .padding(18.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    LIcon(R.drawable.lucide_target, pal.text, 22.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("All goals", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
                     Box(
                         Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Color(g.color).copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center
+                            .clip(RoundedCornerShape(50))
+                            .background(pal.chip)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        LIcon(iconFor(g.icon), Color(g.color), 24.dp)
+                        Text(d.goals.size.toString() + (if (d.goals.size == 1) " goal" else " goals"), color = pal.muted, fontSize = 11.sp)
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(g.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (g.deadline <= 0) "No deadline" else if (daysLeft < 0) "Deadline passed" else daysLeft.toString() + " days left",
-                            color = pal.muted,
-                            fontSize = 12.sp
+                }
+                Spacer(Modifier.height(4.dp))
+                d.goals.forEachIndexed { idx, g ->
+                    if (idx > 0) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(pal.edgeA)
                         )
                     }
-                    Text("Edit", color = Purple, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRipple { nav.openGoal(g) })
-                }
-                Spacer(Modifier.height(14.dp))
-                Row {
-                    Text(fmt(g.saved), color = pal.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("of " + fmt(g.target), color = pal.muted)
-                }
-                Spacer(Modifier.height(8.dp))
-                ProgressBar(frac, Color(g.color), height = 12.dp)
-                Spacer(Modifier.height(8.dp))
-                if (done) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LIcon(R.drawable.lucide_check, Green, 18.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Goal reached", color = Green, fontWeight = FontWeight.Bold)
+                    val frac = if (g.target > 0) (g.saved / g.target).toFloat() else 0f
+                    val done = g.target > 0 && g.saved >= g.target
+                    val daysLeft = if (g.deadline > 0) ((g.deadline - now) / DAY_MS).toInt() else -1
+                    val sv = fmt(g.saved)
+                    val tg = fmt(g.target)
+                    val ready = if (done) "Goal reached" else if (g.deadline > 0) "Ready by " + SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(g.deadline)) else "No deadline"
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .tap { nav.openGoal(g) }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(g.color).copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LIcon(iconFor(g.icon), Color(g.color), 26.dp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(g.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ready, color = if (done) Green else pal.muted, fontSize = 12.sp, maxLines = 1)
+                            Spacer(Modifier.height(8.dp))
+                            ProgressBar(frac, Color(g.color), height = 10.dp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = pal.text)) { append(sv) }
+                                    withStyle(SpanStyle(color = pal.muted)) { append(" of " + tg) }
+                                },
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                            if (!done && g.deadline > 0 && daysLeft >= 0) {
+                                val months = (daysLeft / 30).coerceAtLeast(1)
+                                Text("Save " + fmt((g.target - g.saved) / months) + " a month", color = pal.muted, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .tap {
+                                    addFor = g
+                                    amt = ""
+                                }
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(PurpleLight, PurpleDeep))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LIcon(R.drawable.lucide_plus, Color.White, 20.dp)
+                        }
                     }
-                } else if (g.deadline > 0 && daysLeft >= 0) {
-                    val months = (daysLeft / 30).coerceAtLeast(1)
-                    Text("Save " + fmt((g.target - g.saved) / months) + " a month to get there", color = pal.muted, fontSize = 12.sp)
-                }
-                Spacer(Modifier.height(12.dp))
-                GButton("Add money", Modifier.fillMaxWidth(), R.drawable.lucide_plus, filled = false) {
-                    addFor = g
-                    amt = ""
                 }
             }
         }

@@ -322,7 +322,7 @@ private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97
 
 
 data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long, val kind: String = "debit", val expiry: String = "", val network: String = "", val holder: String = "")
-data class Category(val name: String, val icon: String, val budget: Double, val type: String = "expense")
+data class Category(val name: String, val icon: String, val budget: Double, val type: String = "expense", val color: Long = 0L)
 data class Tx(
     val id: Long,
     val type: String,
@@ -400,7 +400,7 @@ fun parseData(o: JSONObject): AppData {
         Account(x.getLong("id"), x.getString("name"), bankKey, x.optString("last4", ""), x.getDouble("opening"), color, x.optString("kind", "").ifEmpty { inferKind(bankKey) }, x.optString("exp", ""), x.optString("net", ""), x.optString("holder", ""))
     }.toMutableList()
     val cats = o.getJSONArray("categories").objs().map { x ->
-        Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0), x.optString("type", "expense"))
+        Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0), x.optString("type", "expense"), x.optLong("color", 0L))
     }.toMutableList()
     val txs = o.getJSONArray("txs").objs().map { x ->
         Tx(
@@ -448,7 +448,7 @@ fun toJson(d: AppData): JSONObject {
         a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color).put("kind", x.kind).put("exp", x.expiry).put("net", x.network).put("holder", x.holder))
     }
     val c = JSONArray()
-    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget).put("type", x.type))
+    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget).put("type", x.type).put("color", x.color))
     val t = JSONArray()
     for (x in d.txs) {
         t.put(
@@ -969,4 +969,102 @@ fun buildBars(txs: List<Tx>, period: Int): BarSeries {
         }
     }
     return BarSeries(labels, full, cur, prev, future)
+}
+
+// =====================================================
+// Short amounts for the calendar (5K, 1.2L, 3Cr ...)
+// =====================================================
+fun compactAmount(v: Double, indian: Boolean): String {
+    val a = abs(v)
+    val div: Double
+    val suf: String
+    if (indian && a >= 1e7) {
+        div = 1e7
+        suf = "Cr"
+    } else if (indian && a >= 1e5) {
+        div = 1e5
+        suf = "L"
+    } else if (!indian && a >= 1e6) {
+        div = 1e6
+        suf = "M"
+    } else if (a >= 1e3) {
+        div = 1e3
+        suf = "K"
+    } else {
+        div = 1.0
+        suf = ""
+    }
+    val x = a / div
+    if (suf.isEmpty()) return Math.round(x).toString()
+    val r = Math.round(x * 10) / 10.0
+    return (if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()) + suf
+}
+
+// =====================================================
+// Type a transaction ("car fuel 100")
+// =====================================================
+class QuickEntry(val amount: Double, val note: String, val category: String, val income: Boolean)
+
+private val quickCurrencyWords = setOf("rs", "rs.", "inr", "rupees", "rupee", "₹")
+private val quickIncomeWords = setOf("salary", "income", "received", "credited", "refund", "cashback", "bonus", "interest", "freelance", "earned")
+private val quickExpenseWords = mapOf(
+    "fuel" to "Travel", "petrol" to "Travel", "diesel" to "Travel", "car" to "Travel", "cab" to "Travel", "uber" to "Travel",
+    "ola" to "Travel", "auto" to "Travel", "bus" to "Travel", "train" to "Travel", "flight" to "Travel", "taxi" to "Travel",
+    "metro" to "Travel", "toll" to "Travel", "food" to "Food", "lunch" to "Food", "dinner" to "Food", "breakfast" to "Food",
+    "tea" to "Food", "coffee" to "Food", "snack" to "Food", "snacks" to "Food", "pizza" to "Food", "burger" to "Food",
+    "restaurant" to "Food", "groceries" to "Food", "bill" to "Bills", "electricity" to "Bills", "water" to "Bills",
+    "wifi" to "Bills", "internet" to "Bills", "recharge" to "Bills", "phone" to "Bills", "mobile" to "Bills", "gas" to "Bills",
+    "shopping" to "Shopping", "clothes" to "Shopping", "shoes" to "Shopping", "amazon" to "Shopping", "flipkart" to "Shopping",
+    "medicine" to "Health", "doctor" to "Health", "pharmacy" to "Health", "hospital" to "Health", "medical" to "Health",
+    "rent" to "Rent"
+)
+private val quickIncomeCats = mapOf(
+    "salary" to "Salary", "freelance" to "Freelance", "interest" to "Interest", "cashback" to "Cashback",
+    "gift" to "Gifts", "business" to "Business", "bonus" to "Other Income", "refund" to "Other Income"
+)
+
+/** Finds the amount and the words around it. Returns null until there is an amount. */
+fun parseQuick(text: String, d: AppData): QuickEntry? {
+    val tokens = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return null
+    var amount = 0.0
+    var amountIdx = -1
+    for (i in tokens.indices.reversed()) {
+        var num = tokens[i].lowercase().replace("₹", "").replace(",", "").removeSuffix("/-").removePrefix("rs.").removePrefix("rs").removeSuffix("rs")
+        var mult = 1.0
+        if (num.endsWith("k")) {
+            mult = 1000.0
+            num = num.dropLast(1)
+        }
+        val v = num.toDoubleOrNull()
+        if (v != null && v > 0) {
+            amount = v * mult
+            amountIdx = i
+            break
+        }
+    }
+    if (amountIdx < 0) return null
+    val words = tokens.filterIndexed { i, w -> i != amountIdx && w.lowercase() !in quickCurrencyWords }
+    val income = words.any { it.lowercase() in quickIncomeWords }
+    val cats = d.categories.filter { it.type == (if (income) "income" else "expense") }
+    val lower = " " + words.joinToString(" ").lowercase() + " "
+    var catName: String? = cats.firstOrNull { c -> lower.contains(" " + c.name.lowercase() + " ") }?.name
+    if (catName == null) {
+        val map = if (income) quickIncomeCats else quickExpenseWords
+        for (w in words) {
+            val k = map[w.lowercase().trim(',', '.')]
+            if (k != null && cats.any { it.name == k }) {
+                catName = k
+                break
+            }
+        }
+    }
+    val fallback = if (income) {
+        (cats.firstOrNull { it.name == "Other Income" } ?: cats.firstOrNull())?.name ?: "Income"
+    } else {
+        (cats.firstOrNull { it.name == "Other" } ?: cats.firstOrNull())?.name ?: "Other"
+    }
+    val cat = catName ?: fallback
+    val note = words.joinToString(" ").ifBlank { cat }
+    return QuickEntry(amount, note, cat, income)
 }

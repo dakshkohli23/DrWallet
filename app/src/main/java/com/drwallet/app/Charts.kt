@@ -242,7 +242,7 @@ fun TrendChart(a: List<Double>, b: List<Double>, animKey: Int, modifier: Modifie
 }
 
 @Composable
-fun ScoreGauge(score: Int, color: Color, modifier: Modifier = Modifier, track: Color? = null, textColor: Color? = null, labelColor: Color? = null) {
+fun ScoreGauge(score: Int, color: Color, modifier: Modifier = Modifier, track: Color? = null, textColor: Color? = null, labelColor: Color? = null, showLabel: Boolean = true, numberSp: Int = 28) {
     val pal = LocalPal.current
     val prog = remember(score) { Animatable(0f) }
     LaunchedEffect(score) { prog.animateTo(score / 100f, tween(1100, easing = FastOutSlowInEasing)) }
@@ -255,8 +255,8 @@ fun ScoreGauge(score: Int, color: Color, modifier: Modifier = Modifier, track: C
             drawArc(color, 135f, 270f * prog.value, false, tl, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text((prog.value * 100).roundToInt().toString(), color = textColor ?: pal.text, fontWeight = FontWeight.Bold, fontSize = 28.sp)
-            Text("out of 100", color = labelColor ?: pal.muted, fontSize = 10.sp)
+            Text((prog.value * 100).roundToInt().toString(), color = textColor ?: pal.text, fontWeight = FontWeight.Bold, fontSize = numberSp.sp)
+            if (showLabel) Text("out of 100", color = labelColor ?: pal.muted, fontSize = 10.sp)
         }
     }
 }
