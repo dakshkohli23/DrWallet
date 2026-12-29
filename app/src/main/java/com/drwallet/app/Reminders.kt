@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -146,6 +148,7 @@ object Reminders {
     }
 
     private fun post(ctx: Context, channel: String, id: Int, title: String, text: String, open: String) {
+        NotifLog.add(ctx, title, text)
         if (!canNotify(ctx)) return
         ensureChannels(ctx)
         val i = Intent(ctx, MainActivity::class.java)
@@ -245,5 +248,42 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Reminders.rescheduleAll(context)
+    }
+}
+
+
+/** Every reminder Dr. Wallet sends is also kept here, so the bell shows them all. */
+object NotifLog {
+    class Item(val time: Long, val title: String, val text: String)
+
+    private const val KEY = "log"
+
+    fun add(ctx: Context, title: String, text: String) {
+        val sp = ctx.getSharedPreferences(NOTIF_FILE, Context.MODE_PRIVATE)
+        val out = JSONArray()
+        out.put(JSONObject().put("t", System.currentTimeMillis()).put("a", title).put("b", text))
+        try {
+            val old = JSONArray(sp.getString(KEY, "[]"))
+            for (i in 0 until minOf(old.length(), 49)) out.put(old.getJSONObject(i))
+        } catch (e: Exception) {
+        }
+        sp.edit().putString(KEY, out.toString()).apply()
+    }
+
+    fun all(ctx: Context): List<Item> {
+        val sp = ctx.getSharedPreferences(NOTIF_FILE, Context.MODE_PRIVATE)
+        return try {
+            val a = JSONArray(sp.getString(KEY, "[]"))
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                Item(o.getLong("t"), o.getString("a"), o.getString("b"))
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun clear(ctx: Context) {
+        ctx.getSharedPreferences(NOTIF_FILE, Context.MODE_PRIVATE).edit().remove(KEY).apply()
     }
 }
