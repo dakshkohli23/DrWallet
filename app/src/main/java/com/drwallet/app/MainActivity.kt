@@ -2,6 +2,7 @@ package com.drwallet.app
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -40,15 +41,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Branded splash: shows while the app opens, fades out quickly, never waits on anything
+        val splash = installSplashScreen()
+        splash.setOnExitAnimationListener { p ->
+            p.view.animate()
+                .alpha(0f)
+                .scaleX(1.06f)
+                .scaleY(1.06f)
+                .setDuration(220)
+                .withEndAction { p.remove() }
+                .start()
+        }
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        readOpenTarget(intent)
+        Reminders.rescheduleAll(this)
         setContent { App() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readOpenTarget(intent)
+    }
+
+    private fun readOpenTarget(i: Intent?) {
+        val t = i?.getStringExtra("open") ?: return
+        LaunchTarget.target = t
+        i.removeExtra("open")
     }
 }
 
@@ -117,6 +144,20 @@ fun App() {
     val upd = remember { UpdateState() }
     var showUpdate by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val launchTarget = LaunchTarget.target
+    LaunchedEffect(launchTarget) {
+        if (launchTarget == "insights") {
+            tab = 2
+            overlay = ""
+            menuOpen = false
+        } else if (launchTarget == "home") {
+            tab = 0
+            overlay = ""
+            menuOpen = false
+        }
+        if (launchTarget.isNotEmpty()) LaunchTarget.target = ""
+    }
 
     LaunchedEffect(Unit) {
         delay(3000)
@@ -332,6 +373,7 @@ fun App() {
                         )
                     }
                 }
+                ToastHost(Modifier.align(Alignment.TopCenter))
             }
         }
     }

@@ -1,7 +1,8 @@
 package com.drwallet.app
 
+import android.Manifest
+import android.app.TimePickerDialog
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -18,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -28,6 +31,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -85,16 +89,32 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = 
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(pal.chip),
-            contentAlignment = Alignment.Center
-        ) {
-            LIcon(txIcon(d, t), iconTint, 22.dp)
+        val badgeTint = if (t.type == "income") Green else if (isTransfer) Purple else Red
+        val badgeIcon = if (t.type == "income") R.drawable.lucide_arrow_down_left else if (isTransfer) R.drawable.lucide_arrow_left_right else R.drawable.lucide_arrow_up_right
+        Box(Modifier.size(50.dp)) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .align(Alignment.TopStart)
+                    .clip(SquircleShape)
+                    .background(pal.chip),
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(txIcon(d, t), iconTint, 22.dp)
+            }
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .align(Alignment.BottomEnd)
+                    .border(2.dp, pal.glassTop, CircleShape)
+                    .clip(CircleShape)
+                    .background(badgeTint),
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(badgeIcon, Color.White, 11.dp)
+            }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -179,20 +199,26 @@ fun AccountCard(
 }
 
 @Composable
-fun QuickAction(icon: Int, label: String, onClick: () -> Unit) {
-    val pal = LocalPal.current
-    Column(Modifier.tap(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+fun QuickAction(icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .tap(onClick)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Purple)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Box(
             Modifier
-                .size(54.dp)
+                .size(46.dp)
                 .clip(CircleShape)
-                .background(pal.chip),
+                .background(Color.White.copy(alpha = 0.22f)),
             contentAlignment = Alignment.Center
         ) {
-            LIcon(icon, pal.text, 24.dp)
+            LIcon(icon, Color.White, 22.dp)
         }
         Spacer(Modifier.height(8.dp))
-        Text(label, color = pal.text, fontSize = 12.sp)
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -354,11 +380,11 @@ fun HomeScreen(d: AppData, nav: Nav) {
                         ) {
                             SectionTitle("Quick Access")
                             Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                QuickAction(R.drawable.lucide_arrow_up_right, "Expense") { nav.openTx("expense", null) }
-                                QuickAction(R.drawable.lucide_arrow_down_left, "Income") { nav.openTx("income", null) }
-                                QuickAction(R.drawable.lucide_target, "Goals") { nav.openGoals() }
-                                QuickAction(R.drawable.lucide_users, "Split") { nav.openSplits() }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                QuickAction(R.drawable.lucide_arrow_up_right, "Expense", Modifier.weight(1f)) { nav.openTx("expense", null) }
+                                QuickAction(R.drawable.lucide_arrow_down_left, "Income", Modifier.weight(1f)) { nav.openTx("income", null) }
+                                QuickAction(R.drawable.lucide_target, "Goals", Modifier.weight(1f)) { nav.openGoals() }
+                                QuickAction(R.drawable.lucide_users, "Split", Modifier.weight(1f)) { nav.openSplits() }
                             }
                         }
                     }
@@ -421,7 +447,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                 val dateText = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(bill.due))
                                 val payNow = {
                                     nav.commit(payBill(d, bill))
-                                    Toast.makeText(ctx, bill.name + " paid and added to expenses", Toast.LENGTH_SHORT).show()
+                                    toastOk(bill.name + " paid and added to expenses")
                                 }
                                 if (idx == 0) {
                                     val rowShape = RoundedCornerShape(22.dp)
@@ -1308,6 +1334,7 @@ fun CategoriesPane(d: AppData, nav: Nav) {
     val pal = LocalPal.current
     var tab by remember { mutableStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
+    var editCat by remember { mutableStateOf<Category?>(null) }
     val type = if (tab == 0) "expense" else "income"
     val b = monthBounds(0)
     val list = d.categories.filter { it.type == type }
@@ -1332,6 +1359,7 @@ fun CategoriesPane(d: AppData, nav: Nav) {
                         Modifier
                             .weight(1f)
                             .glass(22.dp)
+                            .noRipple { editCat = c }
                             .padding(14.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1348,7 +1376,12 @@ fun CategoriesPane(d: AppData, nav: Nav) {
                             Box(
                                 Modifier
                                     .tap {
-                                        if (list.size > 1) nav.commit(d.copy(categories = d.categories.filter { !(it.type == type && it.name == c.name) }))
+                                        if (list.size > 1) {
+                                            nav.commit(d.copy(categories = d.categories.filter { !(it.type == type && it.name == c.name) }))
+                                            toastOk("Category deleted")
+                                        } else {
+                                            toastErr("Keep at least one category")
+                                        }
                                     }
                                     .padding(4.dp)
                             ) {
@@ -1369,18 +1402,25 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             }
         }
     }
-    if (showAdd) CategoryDialog(d, nav, type) { showAdd = false }
+    if (showAdd) CategoryDialog(d, nav, type, null) { showAdd = false }
+    editCat?.let { c -> CategoryDialog(d, nav, c.type, c) { editCat = null } }
 }
 
 /** Pop-up for a new category: income or expense, name, icon and colour. */
 @Composable
-fun CategoryDialog(d: AppData, nav: Nav, startType: String, onClose: () -> Unit) {
+fun CategoryDialog(d: AppData, nav: Nav, startType: String, editing: Category?, onClose: () -> Unit) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
     var type by remember { mutableStateOf(startType) }
-    var name by remember { mutableStateOf("") }
-    var icon by remember { mutableStateOf(if (startType == "income") incomeIconKeys[0] else categoryIconKeys[0]) }
-    var color by remember { mutableStateOf(accentChoices[0]) }
+    var name by remember { mutableStateOf(editing?.name ?: "") }
+    var icon by remember { mutableStateOf(editing?.icon ?: (if (startType == "income") incomeIconKeys[0] else categoryIconKeys[0])) }
+    var color by remember {
+        mutableStateOf(
+            if (editing == null) accentChoices[0]
+            else if (editing.color != 0L) editing.color
+            else catColor(editing).toArgb().toLong() and 0xFFFFFFFFL
+        )
+    }
     val keys = if (type == "income") incomeIconKeys else categoryIconKeys
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -1393,16 +1433,22 @@ fun CategoryDialog(d: AppData, nav: Nav, startType: String, onClose: () -> Unit)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp)
         ) {
-            Text("New category", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            ToastInline()
+            Text(if (editing == null) "New category" else "Edit category", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Spacer(Modifier.height(16.dp))
-            Text("Type", color = pal.muted, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            Segmented(listOf("Expense", "Income"), if (type == "income") 1 else 0) {
-                type = if (it == 1) "income" else "expense"
-                icon = if (type == "income") incomeIconKeys[0] else categoryIconKeys[0]
+            if (editing == null) {
+                Text("Type", color = pal.muted, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                Segmented(listOf("Expense", "Income"), if (type == "income") 1 else 0) {
+                    type = if (it == 1) "income" else "expense"
+                    icon = if (type == "income") incomeIconKeys[0] else categoryIconKeys[0]
+                }
+                Spacer(Modifier.height(16.dp))
+                GField(name, { name = it }, "Category name")
+            } else {
+                Text(editing.name, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("Name stays the same so past transactions keep their category.", color = pal.muted, fontSize = 12.sp)
             }
-            Spacer(Modifier.height(16.dp))
-            GField(name, { name = it }, "Category name")
             Spacer(Modifier.height(16.dp))
             Text("Icon", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
@@ -1418,7 +1464,7 @@ fun CategoryDialog(d: AppData, nav: Nav, startType: String, onClose: () -> Unit)
                                 .background(if (on) Color(color) else pal.chip),
                             contentAlignment = Alignment.Center
                         ) {
-                            LIcon(iconFor(k), if (on) Color.White else pal.text, 22.dp)
+                            LIcon(iconFor(k), if (on) readableOn(Color(color)) else pal.text, 22.dp)
                         }
                     }
                     repeat(6 - row.size) { Spacer(Modifier.size(44.dp)) }
@@ -1427,29 +1473,29 @@ fun CategoryDialog(d: AppData, nav: Nav, startType: String, onClose: () -> Unit)
             Spacer(Modifier.height(8.dp))
             Text("Colour", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                accentChoices.forEach { c ->
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .tap { color = c }
-                            .clip(CircleShape)
-                            .background(Color(c))
-                            .then(if (c == color) Modifier.border(3.dp, pal.text, CircleShape) else Modifier)
-                    )
-                }
-            }
+            ColorPicker(color) { color = it }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GButton("Cancel", Modifier.weight(1f), filled = false) { onClose() }
-                GButton("Add", Modifier.weight(1f), R.drawable.lucide_check) {
+                GButton(if (editing == null) "Add" else "Save", Modifier.weight(1f), R.drawable.lucide_check) {
                     val n = name.trim()
-                    if (n.isEmpty()) {
-                        Toast.makeText(ctx, "Enter a category name", Toast.LENGTH_SHORT).show()
+                    if (editing != null) {
+                        nav.commit(
+                            d.copy(
+                                categories = d.categories.map {
+                                    if (it.type == editing.type && it.name == editing.name) it.copy(icon = icon, color = color) else it
+                                }
+                            )
+                        )
+                        toastOk("Category updated")
+                        onClose()
+                    } else if (n.isEmpty()) {
+                        toastErr("Enter a category name")
                     } else if (d.categories.any { it.type == type && it.name.equals(n, ignoreCase = true) }) {
-                        Toast.makeText(ctx, "That category already exists", Toast.LENGTH_SHORT).show()
+                        toastErr("That category already exists")
                     } else {
                         nav.commit(d.copy(categories = d.categories + Category(n, icon, 0.0, type, color)))
+                        toastOk("Category added")
                         onClose()
                     }
                 }
@@ -1470,9 +1516,7 @@ fun InsightsScreen(d: AppData, nav: Nav) {
     val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(bounds.first))
 
     Page("Insights") {
-        Segmented(listOf("Spending", "Cash flow", "Calendar"), seg) { seg = it }
-        Spacer(Modifier.height(14.dp))
-        if (seg == 0) {
+        if (seg != 3) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconCircle(R.drawable.lucide_chevron_left, 40.dp) { off -= 1 }
                 Text(
@@ -1485,18 +1529,314 @@ fun InsightsScreen(d: AppData, nav: Nav) {
                 IconCircle(R.drawable.lucide_chevron_right, 40.dp) { if (off < 0) off += 1 }
             }
             Spacer(Modifier.height(14.dp))
+            OverviewPane(d, off)
+            Spacer(Modifier.height(16.dp))
         }
+        Segmented(listOf("Expense", "Income", "Transfer", "Calendar"), seg) { seg = it }
+        Spacer(Modifier.height(14.dp))
         AnimatedContent(
             targetState = seg,
             transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(120)) }
         ) { s ->
             when (s) {
-                0 -> SpendingPane(d, off)
-                1 -> CashflowPane(d)
-                2 -> CalendarPane(d)
-                else -> BudgetsPane(d, off, nav)
+                0 -> ExpenseDashboard(d, off, nav)
+                1 -> IncomeDashboard(d, off, nav)
+                2 -> TransferDashboard(d, off, nav)
+                else -> CalendarPane(d)
             }
         }
+    }
+}
+
+/** The combined picture for the month: income, expenses, transfers and net cash flow. */
+@Composable
+fun OverviewPane(d: AppData, off: Int) {
+    val pal = LocalPal.current
+    val b = monthBounds(off)
+    val inc = sumTx(d.txs, "income", b.first, b.second)
+    val exp = sumTx(d.txs, "expense", b.first, b.second)
+    val trf = sumTx(d.txs, "transfer", b.first, b.second)
+    val net = inc - exp
+    val labels = mutableListOf<String>()
+    val incs = mutableListOf<Double>()
+    val exps = mutableListOf<Double>()
+    for (o in (off - 5)..off) {
+        val mb = monthBounds(o)
+        labels.add(SimpleDateFormat("MMM", Locale.getDefault()).format(Date(mb.first)))
+        incs.add(sumTx(d.txs, "income", mb.first, mb.second))
+        exps.add(sumTx(d.txs, "expense", mb.first, mb.second))
+    }
+    Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp, tint = Purple.copy(alpha = 0.22f))
+                .padding(20.dp)
+        ) {
+            Text("Net cash flow", color = pal.muted, fontSize = 13.sp)
+            Text(
+                (if (net > 0) "+" else "") + fmt(net),
+                color = if (net >= 0) Green else Red,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text("Income minus expenses", color = pal.muted, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Income", fmt(inc), Modifier.weight(1f), Green)
+            StatTile("Expense", fmt(exp), Modifier.weight(1f), Red)
+            StatTile("Transfers", fmt(trf), Modifier.weight(1f), Purple)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Transfers move money between your accounts, so they are not counted as income or expense.", color = pal.muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("Last 6 months")
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LegendDot(Green, "Income", "")
+                LegendDot(Red, "Expense", "")
+            }
+            Spacer(Modifier.height(10.dp))
+            FlowBars(labels, incs, exps)
+        }
+    }
+}
+
+private fun weekStartOf(now: Long): Long {
+    val c = Calendar.getInstance()
+    c.firstDayOfWeek = Calendar.MONDAY
+    c.timeInMillis = now
+    c.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+    return dayStart(c.timeInMillis)
+}
+
+/** Today, this week and this month for one kind of transaction. */
+@Composable
+fun PeriodTiles(d: AppData, type: String, color: Color) {
+    val now = System.currentTimeMillis()
+    val t0 = dayStart(now)
+    val w0 = weekStartOf(now)
+    val m = monthBounds(0)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatTile("Today", fmt(sumTx(d.txs, type, t0, t0 + DAY_MS)), Modifier.weight(1f), color)
+        StatTile("This week", fmt(sumTx(d.txs, type, w0, w0 + 7 * DAY_MS)), Modifier.weight(1f), color)
+        StatTile("This month", fmt(sumTx(d.txs, type, m.first, m.second)), Modifier.weight(1f), color)
+    }
+}
+
+/** Six months of one kind of transaction as horizontal bars. */
+@Composable
+fun TrendCard(d: AppData, type: String, color: Color, title: String) {
+    val pal = LocalPal.current
+    val labels = mutableListOf<String>()
+    val values = mutableListOf<Double>()
+    for (o in -5..0) {
+        val mb = monthBounds(o)
+        labels.add(SimpleDateFormat("MMM", Locale.getDefault()).format(Date(mb.first)))
+        values.add(sumTx(d.txs, type, mb.first, mb.second))
+    }
+    val maxV = maxOf(values.maxOrNull() ?: 0.0, 1.0)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(28.dp)
+            .padding(18.dp)
+    ) {
+        SectionTitle(title)
+        Spacer(Modifier.height(8.dp))
+        labels.forEachIndexed { i, l ->
+            Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(l, color = pal.muted, fontSize = 12.sp, modifier = Modifier.width(36.dp))
+                ProgressBar((values[i] / maxV).toFloat(), color, Modifier.weight(1f), 10.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(fmt(values[i]), color = pal.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** The month's transactions of one kind, newest first. */
+@Composable
+fun HistoryCard(d: AppData, type: String, off: Int, nav: Nav, empty: String) {
+    val pal = LocalPal.current
+    val b = monthBounds(off)
+    val list = d.txs.filter { it.type == type && it.date >= b.first && it.date < b.second }.sortedByDescending { it.date }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(28.dp)
+            .padding(18.dp)
+    ) {
+        SectionTitle("History", if (list.size > 8) "View all" else null) { nav.openHistory() }
+        Spacer(Modifier.height(6.dp))
+        if (list.isEmpty()) Text(empty, color = pal.muted)
+        list.take(8).forEach { t ->
+            TxRow(d, t, showDate = true, colorAmounts = true) { nav.openTx(t.type, t) }
+        }
+    }
+}
+
+@Composable
+fun ExpenseDashboard(d: AppData, off: Int, nav: Nav) {
+    val pal = LocalPal.current
+    val b = monthBounds(off)
+    Column {
+        SpendingPane(d, off)
+        Spacer(Modifier.height(16.dp))
+        PeriodTiles(d, "expense", Red)
+        Spacer(Modifier.height(16.dp))
+        TrendCard(d, "expense", Red, "Spending trend")
+        Spacer(Modifier.height(16.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("Budget comparison")
+            Spacer(Modifier.height(6.dp))
+            val budgeted = d.categories.filter { it.type == "expense" && it.budget > 0 }
+            if (budgeted.isEmpty()) Text("Set a monthly limit for a category in Planning to compare it here.", color = pal.muted, fontSize = 13.sp)
+            budgeted.forEach { c ->
+                val spent = sumTx(d.txs.filter { it.category == c.name }, "expense", b.first, b.second)
+                val frac = (spent / c.budget).toFloat()
+                val barColor = if (frac >= 1f) Red else if (frac >= 0.8f) Amber else Green
+                Column(Modifier.padding(vertical = 7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(fmt(spent) + " / " + fmt(c.budget), color = pal.muted, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    ProgressBar(frac, barColor, height = 8.dp)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        HistoryCard(d, "expense", off, nav, "No expenses in this month.")
+    }
+}
+
+@Composable
+fun IncomeDashboard(d: AppData, off: Int, nav: Nav) {
+    val pal = LocalPal.current
+    val b = monthBounds(off)
+    val cur = d.txs.filter { it.type == "income" && it.date >= b.first && it.date < b.second }
+    val total = cur.sumOf { it.amount }
+    val bySource = cur.groupBy { it.category }.map { Pair(it.key, it.value.sumOf { t -> t.amount }) }.sortedByDescending { it.second }
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = b.first
+    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val daysElapsed = if (off == 0) Calendar.getInstance().get(Calendar.DAY_OF_MONTH) else daysInMonth
+    val maxV = maxOf(bySource.firstOrNull()?.second ?: 0.0, 1.0)
+    Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp, tint = Green.copy(alpha = 0.18f))
+                .padding(20.dp)
+        ) {
+            Text("Total income", color = pal.muted, fontSize = 13.sp)
+            Text(moneyAnim(total), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("A day on average", fmt(total / daysElapsed.coerceAtLeast(1)), Modifier.weight(1f))
+            StatTile("Main source", bySource.firstOrNull()?.first ?: "—", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(16.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("Income sources")
+            Spacer(Modifier.height(8.dp))
+            if (bySource.isEmpty()) Text("No income in this month.", color = pal.muted)
+            bySource.forEachIndexed { i, p ->
+                val catIcon = d.categories.firstOrNull { it.name == p.first }?.icon ?: "package"
+                Column(Modifier.padding(vertical = 7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            LIcon(iconFor(catIcon), Green, 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(p.first, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        Text(fmt(p.second), color = pal.text, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    ProgressBar((p.second / maxV).toFloat(), chartColors[i % chartColors.size], height = 8.dp)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        PeriodTiles(d, "income", Green)
+        Spacer(Modifier.height(16.dp))
+        TrendCard(d, "income", Green, "Income trend")
+        Spacer(Modifier.height(16.dp))
+        HistoryCard(d, "income", off, nav, "No income in this month.")
+    }
+}
+
+@Composable
+fun TransferDashboard(d: AppData, off: Int, nav: Nav) {
+    val pal = LocalPal.current
+    val b = monthBounds(off)
+    val cur = d.txs.filter { it.type == "transfer" && it.date >= b.first && it.date < b.second }
+    val total = cur.sumOf { it.amount }
+    val routes = cur.groupBy { Pair(it.accountId, it.toAccountId) }
+        .map { e -> Triple(e.key, e.value.size, e.value.sumOf { t -> t.amount }) }
+        .sortedByDescending { it.third }
+    fun nameOf(id: Long): String = d.accounts.firstOrNull { it.id == id }?.name ?: "Removed account"
+    Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp, tint = Purple.copy(alpha = 0.22f))
+                .padding(20.dp)
+        ) {
+            Text("Total transferred", color = pal.muted, fontSize = 13.sp)
+            Text(moneyAnim(total), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Transfers", cur.size.toString(), Modifier.weight(1f))
+            StatTile("Biggest", fmt(cur.maxOfOrNull { it.amount } ?: 0.0), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(16.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("From and to")
+            Spacer(Modifier.height(8.dp))
+            if (routes.isEmpty()) Text("No transfers in this month.", color = pal.muted)
+            routes.forEach { r ->
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(nameOf(r.first.first) + " to " + nameOf(r.first.second), color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.second.toString() + " transfer" + (if (r.second == 1) "" else "s"), color = pal.muted, fontSize = 11.sp)
+                    }
+                    Text(fmt(r.third), color = Purple, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        PeriodTiles(d, "transfer", Purple)
+        Spacer(Modifier.height(16.dp))
+        TrendCard(d, "transfer", Purple, "Transfer activity")
+        Spacer(Modifier.height(16.dp))
+        HistoryCard(d, "transfer", off, nav, "No transfers in this month.")
     }
 }
 
@@ -1800,6 +2140,9 @@ fun SettingsScreen(d: AppData, nav: Nav) {
                 nav.commit(d.copy(prefs = d.prefs.copy(dark = it == 0)))
             }
         }
+        Spacer(Modifier.height(16.dp))
+
+        NotificationSettingsCard()
         Spacer(Modifier.height(16.dp))
 
         UpdateCard()
@@ -2554,7 +2897,15 @@ fun QuickAddDialog(d: AppData, nav: Nav, onClose: () -> Unit) {
     val cur = LocalCur.current
     var text by remember { mutableStateOf("") }
     var accId by remember { mutableStateOf(d.accounts.first().id) }
-    val entry = parseQuick(text, d)
+    var chosenCat by remember { mutableStateOf<String?>(null) }
+    val base = parseQuick(text, d)
+    val baseType = if (base?.income == true) "income" else "expense"
+    val learnedCat = if (base != null) Learned.lookup(ctx, baseType, base.note) else null
+    val entry = base?.let { b ->
+        val ok = { c: String? -> c != null && d.categories.any { it.type == baseType && it.name == c } }
+        val cat = if (ok(chosenCat)) chosenCat!! else if (ok(learnedCat)) learnedCat!! else b.category
+        QuickEntry(b.amount, b.note, cat, b.income)
+    }
     val acc = d.accounts.firstOrNull { it.id == accId } ?: d.accounts.first()
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -2565,6 +2916,7 @@ fun QuickAddDialog(d: AppData, nav: Nav, onClose: () -> Unit) {
                 .glass(28.dp)
                 .padding(20.dp)
         ) {
+            ToastInline()
             Text("Type a transaction", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Text("For example: car fuel 100", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
@@ -2610,6 +2962,23 @@ fun QuickAddDialog(d: AppData, nav: Nav, onClose: () -> Unit) {
                     color = pal.muted,
                     fontSize = 12.sp
                 )
+                val unsure = chosenCat == null && learnedCat == null && (entry.category == "Other" || entry.category == "Other Income")
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (unsure) "Not sure about the category. Pick one:" else "Category",
+                    color = if (unsure) Amber else pal.muted,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    d.categories.filter { it.type == baseType }.forEach { c ->
+                        Chip(
+                            c.name,
+                            c.name == entry.category,
+                            leading = { LIcon(iconFor(c.icon), if (c.name == entry.category) Color.White else Purple, 16.dp) }
+                        ) { chosenCat = c.name }
+                    }
+                }
             }
             if (d.accounts.size > 1) {
                 Spacer(Modifier.height(12.dp))
@@ -2627,17 +2996,93 @@ fun QuickAddDialog(d: AppData, nav: Nav, onClose: () -> Unit) {
                         val now = System.currentTimeMillis()
                         val tx = Tx(now, if (entry.income) "income" else "expense", entry.amount, acc.id, entry.category, entry.note, now, "")
                         nav.commit(d.copy(txs = d.txs + tx))
-                        Toast.makeText(
-                            ctx,
-                            entry.note + " " + formatMoney(entry.amount, cur) + (if (entry.income) " has been added to " else " has been deducted from ") + acc.name,
-                            Toast.LENGTH_LONG
-                        ).show()
+                        if (chosenCat != null) Learned.remember(ctx, baseType, entry.note, entry.category)
+                        toastOk(entry.note + " " + formatMoney(entry.amount, cur) + (if (entry.income) " added to " else " deducted from ") + acc.name)
                         onClose()
                     } else {
-                        Toast.makeText(ctx, "Add an amount first", Toast.LENGTH_SHORT).show()
+                        toastErr("Add an amount first")
                     }
                 }
             }
         }
+    }
+}
+
+
+// =====================================================
+// Profile: notifications and reminders
+// =====================================================
+@Composable
+private fun NotifRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val pal = LocalPal.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = pal.muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Purple, checkedThumbColor = Color.White)
+        )
+    }
+}
+
+@Composable
+fun NotificationSettingsCard() {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    var st by remember { mutableStateOf(loadNotif(ctx)) }
+    var pending by remember { mutableStateOf<NotifSettings?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val p = pending
+        pending = null
+        if (ok && p != null) {
+            st = p
+            saveNotif(ctx, p)
+        } else {
+            toastErr("Allow notifications in your phone settings to get reminders")
+        }
+    }
+
+    fun applyNotif(n: NotifSettings, turningOn: Boolean) {
+        if (turningOn && !Reminders.canNotify(ctx)) {
+            pending = n
+            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            st = n
+            saveNotif(ctx, n)
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(24.dp)
+            .padding(16.dp)
+    ) {
+        SectionTitle("Notifications")
+        Spacer(Modifier.height(4.dp))
+        NotifRow("Daily expense reminder", "A friendly nudge to log your spending", st.daily) { applyNotif(st.copy(daily = it), it) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .tap {
+                    TimePickerDialog(ctx, { _, h, m -> applyNotif(st.copy(hour = h, minute = m), false) }, st.hour, st.minute, false).show()
+                }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Reminder time", color = pal.text, fontWeight = FontWeight.SemiBold)
+                Text("When the daily reminder arrives", color = pal.muted, fontSize = 12.sp)
+            }
+            Text(timeText(st.hour, st.minute), color = Purple, fontWeight = FontWeight.Bold)
+        }
+        NotifRow("Smart daily check-in", "Skip the reminder if you already added something today", st.smart) { applyNotif(st.copy(smart = it), false) }
+        NotifRow("Upcoming bill reminders", "The day before a bill is due", st.bills) { applyNotif(st.copy(bills = it), it) }
+        NotifRow("Payment due notifications", "On the due day, and once if it is overdue", st.due) { applyNotif(st.copy(due = it), it) }
+        NotifRow("Weekly financial review", "Sundays at 6:00 PM, opens Insights", st.weekly) { applyNotif(st.copy(weekly = it), it) }
     }
 }

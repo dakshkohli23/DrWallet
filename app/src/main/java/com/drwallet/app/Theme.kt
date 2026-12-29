@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -138,6 +139,68 @@ fun Modifier.tap(onClick: () -> Unit): Modifier {
             scaleY = scale
         }
         .clickable(interactionSource = src, indication = null) { onClick() }
+}
+
+/** A squircle (rounded square with smooth corners), used for transaction icons. */
+val SquircleShape = GenericShape { size, _ ->
+    val a = size.width / 2f
+    val b = size.height / 2f
+    val steps = 96
+    for (i in 0..steps) {
+        val ang = 2.0 * Math.PI * i / steps
+        val c = Math.cos(ang)
+        val sn = Math.sin(ang)
+        val x = a + a * (Math.signum(c) * Math.pow(Math.abs(c), 0.5)).toFloat()
+        val y = b + b * (Math.signum(sn) * Math.pow(Math.abs(sn), 0.5)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+/** Text or icon colour that stays readable on top of [c]. */
+fun readableOn(c: Color): Color = if (c.luminance() > 0.55f) Color(0xFF111111) else Color.White
+
+/**
+ * The one colour picker used for cards, categories and goals.
+ * It is a plain 6 x 2 grid with no scrolling of its own, so a swipe always scrolls the page or dialog around it,
+ * and a colour is chosen only by a clean tap (a drag cancels the tap).
+ */
+@Composable
+fun ColorPicker(selected: Long, onPick: (Long) -> Unit, size: Dp = 38.dp) {
+    val pal = LocalPal.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        accentChoices.chunked(6).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEach { c ->
+                    val on = c == selected
+                    val col = Color(c)
+                    Box(
+                        Modifier
+                            .size(size)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onPick(c) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (on) {
+                            Box(Modifier.fillMaxSize().border(3.dp, pal.text, CircleShape))
+                        }
+                        Box(
+                            Modifier
+                                .size(if (on) size - 12.dp else size)
+                                .clip(CircleShape)
+                                .background(col),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (on) LIcon(R.drawable.lucide_check, readableOn(col), 14.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

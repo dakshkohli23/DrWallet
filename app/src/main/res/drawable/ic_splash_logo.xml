@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- wallet body -->
+    <path
+        android:fillColor="#9B40DE"
+        android:pathData="M36,40 L72,40 Q78,40 78,46 L78,68 Q78,74 72,74 L36,74 Q30,74 30,68 L30,46 Q30,40 36,40 Z" />
+    <!-- back flap -->
+    <path
+        android:fillColor="#B065EE"
+        android:pathData="M36,34 L66,34 Q70,34 71,38 L72,40 L36,40 Q30,40 30,40 L31,38 Q32,34 36,34 Z" />
+    <!-- clasp -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,52 L78,52 L78,62 L60,62 Q56,62 56,57 Q56,52 60,52 Z" />
+    <path
+        android:fillColor="#9B40DE"
+        android:pathData="M63,57 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
+</vector>

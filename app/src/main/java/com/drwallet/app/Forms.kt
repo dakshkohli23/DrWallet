@@ -3,7 +3,6 @@ package com.drwallet.app
 import android.app.DatePickerDialog
 import android.content.Context
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
@@ -25,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +77,8 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
     var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
     var attach by remember { mutableStateOf(editing?.attachment ?: initialAttach) }
     var preview by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    var manualCat by remember { mutableStateOf(editing != null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             val n = saveAttachment(ctx, uri)
@@ -93,7 +95,7 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
     val custom = dd != today && dd != today - DAY_MS
 
     Page(title, onBack = nav.back, bottom = 40.dp) {
-        AmountEntry(amount, { amount = it })
+        AmountDisplay(amount)
 
         if (d.accounts.size > 1) {
             Spacer(Modifier.height(18.dp))
@@ -118,7 +120,10 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                             c.name == category,
                             Modifier.weight(1f),
                             leading = { LIcon(iconFor(c.icon), if (c.name == category) Color.White else Purple, 18.dp) }
-                        ) { category = c.name }
+                        ) {
+                            category = c.name
+                            manualCat = true
+                        }
                     }
                     repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -138,7 +143,13 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
         }
 
         Spacer(Modifier.height(18.dp))
-        GField(note, { note = it }, "Note (optional)")
+        GField(note, { v ->
+            note = v
+            if (!manualCat) {
+                val l = Learned.lookup(ctx, catType, v)
+                if (l != null && typeCats.any { it.name == l }) category = l
+            }
+        }, "Note (optional)")
 
         Spacer(Modifier.height(18.dp))
         Text("Receipt or photo", color = pal.muted, fontSize = 13.sp)
@@ -179,7 +190,9 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
+        AmountKeypad(amount, { amount = it })
+        Spacer(Modifier.height(16.dp))
         GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
             val a = evalExpr(amount)
             if (a != null && a > 0) {
@@ -195,9 +208,12 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                     attach
                 )
                 nav.commit(d.copy(txs = d.txs.filter { it.id != tx.id } + tx))
+                if (tx.note.isNotBlank()) Learned.remember(ctx, catType, tx.note, category)
+                Feedback.saved(view, if (isIncome) "income" else "expense")
+                toastOk(if (editing != null) "Changes saved" else if (isIncome) "Income added" else "Expense added")
                 nav.back()
             } else {
-                Toast.makeText(ctx, "Enter an amount", Toast.LENGTH_SHORT).show()
+                toastErr("Enter an amount")
             }
         }
         if (editing != null) {
@@ -327,20 +343,9 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
         Spacer(Modifier.height(16.dp))
         Text("Card colour", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            accentChoices.forEach { c ->
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .tap {
-                            color = c
-                            picked = true
-                        }
-                        .clip(CircleShape)
-                        .background(Color(c))
-                        .then(if (c == eff) Modifier.border(3.dp, pal.text, CircleShape) else Modifier)
-                )
-            }
+        ColorPicker(eff) {
+            color = it
+            picked = true
         }
         Spacer(Modifier.height(24.dp))
         GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
@@ -360,7 +365,10 @@ fun BankScreen(d: AppData, editing: Account?, nav: Nav, initialKind: String = "d
                 )
                 val list = if (editing != null) d.accounts.map { if (it.id == acc.id) acc else it } else d.accounts + acc
                 nav.commit(d.copy(accounts = list))
+                toastOk(if (editing == null) "Card added" else "Changes saved")
                 nav.back()
+            } else {
+                toastErr("Enter a name first")
             }
         }
         if (editing != null && d.accounts.size > 1) {
@@ -615,18 +623,7 @@ fun GoalScreen(d: AppData, editing: Goal?, nav: Nav) {
         Spacer(Modifier.height(16.dp))
         Text("Colour", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            accentChoices.forEach { c ->
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .tap { color = c }
-                        .clip(CircleShape)
-                        .background(Color(c))
-                        .then(if (c == color) Modifier.border(3.dp, pal.text, CircleShape) else Modifier)
-                )
-            }
-        }
+        ColorPicker(color) { color = it }
         Spacer(Modifier.height(24.dp))
         GButton("Save goal", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
             val t = target.toDoubleOrNull() ?: 0.0
@@ -634,9 +631,10 @@ fun GoalScreen(d: AppData, editing: Goal?, nav: Nav) {
                 val g = Goal(editing?.id ?: System.currentTimeMillis(), name.trim(), icon, t, saved.toDoubleOrNull() ?: 0.0, deadline, color)
                 val list = if (editing != null) d.goals.map { if (it.id == g.id) g else it } else d.goals + g
                 nav.commit(d.copy(goals = list))
+                toastOk(if (editing == null) "Goal added" else "Changes saved")
                 nav.back()
             } else {
-                Toast.makeText(ctx, "Enter a name and a target", Toast.LENGTH_SHORT).show()
+                toastErr("Enter a name and a target")
             }
         }
         if (editing != null) {
@@ -817,7 +815,7 @@ fun FriendScreen(d: AppData, friendId: Long, nav: Nav) {
                 nav.commit(d.copy(friends = d.friends.filter { it.id != f.id }))
                 nav.back()
             } else {
-                Toast.makeText(ctx, "Remove their shared bills first", Toast.LENGTH_SHORT).show()
+                toastErr("Remove their shared bills first")
             }
         }
     }
@@ -899,9 +897,10 @@ fun SplitAddScreen(d: AppData, nav: Nav) {
                         d.txs
                     }
                     nav.commit(d.copy(splits = d.splits + entry, txs = txs))
+                    toastOk("Split added")
                     nav.back()
                 } else {
-                    Toast.makeText(ctx, "Add a title and an amount", Toast.LENGTH_SHORT).show()
+                    toastErr("Add a title and an amount")
                 }
             }
         }
@@ -988,13 +987,14 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
     var toId by remember { mutableStateOf(editing?.toAccountId ?: d.accounts[1].id) }
     var note by remember { mutableStateOf(editing?.note ?: "") }
     var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
+    val view = LocalView.current
     val today = dayStart(System.currentTimeMillis())
     val dd = dayStart(date)
     val custom = dd != today && dd != today - DAY_MS
     val from = d.accounts.firstOrNull { it.id == fromId }
 
     Page(if (editing == null) "Account transfer" else "Edit transfer", onBack = nav.back, bottom = 40.dp) {
-        AmountEntry(amount, { amount = it })
+        AmountDisplay(amount)
         Spacer(Modifier.height(18.dp))
         Text("From", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
@@ -1041,16 +1041,20 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
         }
         Spacer(Modifier.height(18.dp))
         GField(note, { note = it }, "Note (optional)")
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
+        AmountKeypad(amount, { amount = it })
+        Spacer(Modifier.height(16.dp))
         GButton("Transfer", Modifier.fillMaxWidth(), R.drawable.lucide_arrow_left_right) {
             val a = evalExpr(amount)
             if (a != null && a > 0 && fromId != toId) {
                 val now = System.currentTimeMillis()
                 val tx = Tx(editing?.id ?: now, "transfer", a, fromId, "Transfer", note.trim(), date, "", toId)
                 nav.commit(d.copy(txs = d.txs.filter { it.id != tx.id } + tx))
+                Feedback.saved(view, "transfer")
+                toastOk(if (editing != null) "Changes saved" else "Transfer completed")
                 nav.back()
             } else {
-                Toast.makeText(ctx, "Enter an amount and two different accounts", Toast.LENGTH_SHORT).show()
+                toastErr("Enter an amount and two different accounts")
             }
         }
         if (editing != null) {
@@ -1141,9 +1145,10 @@ fun BillScreen(d: AppData, editing: Bill?, nav: Nav) {
                 val bill = Bill(editing?.id ?: System.currentTimeMillis(), name.trim(), a, due, monthly, icon, accId)
                 val list = if (editing != null) d.bills.map { if (it.id == bill.id) bill else it } else d.bills + bill
                 nav.commit(d.copy(bills = list))
+                toastOk(if (editing == null) "Bill added" else "Changes saved")
                 nav.back()
             } else {
-                Toast.makeText(ctx, "Enter a name and an amount", Toast.LENGTH_SHORT).show()
+                toastErr("Enter a name and an amount")
             }
         }
         if (editing != null) {
@@ -1159,13 +1164,44 @@ fun BillScreen(d: AppData, editing: Bill?, nav: Nav) {
 // =====================================================
 // Built-in calculator for amounts (+ - × ÷)
 // =====================================================
+private fun prettyExpr(s: String): String = s.replace("*", "×").replace("/", "÷").replace("-", "−")
+
+/** The amount shown at the top of Expense, Income and Transfer. */
 @Composable
-fun AmountEntry(expr: String, onExpr: (String) -> Unit) {
+fun AmountDisplay(expr: String) {
     val pal = LocalPal.current
     val result = evalExpr(expr)
     val hasOp = expr.drop(1).any { it in "+-*/" }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(24.dp)
+            .padding(16.dp)
+    ) {
+        Text(
+            if (hasOp) prettyExpr(expr) else "Amount",
+            color = pal.muted,
+            fontSize = 13.sp,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            fmt(result ?: 0.0),
+            color = if (expr.isEmpty()) pal.muted else pal.text,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
 
-    fun pretty(s: String): String = s.replace("*", "×").replace("/", "÷").replace("-", "−")
+/** The calculator keypad, placed below all the transaction fields. */
+@Composable
+fun AmountKeypad(expr: String, onExpr: (String) -> Unit) {
+    val pal = LocalPal.current
+    val result = evalExpr(expr)
+
+    fun pretty(s: String): String = prettyExpr(s)
 
     fun press(k: String) {
         if (k == "DEL") {
@@ -1205,23 +1241,8 @@ fun AmountEntry(expr: String, onExpr: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .glass(24.dp)
-            .padding(16.dp)
+            .padding(14.dp)
     ) {
-        Text(
-            if (hasOp) pretty(expr) else "Amount",
-            color = pal.muted,
-            fontSize = 13.sp,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            fmt(result ?: 0.0),
-            color = if (expr.isEmpty()) pal.muted else pal.text,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(14.dp))
         val rows = listOf(
             listOf("7", "8", "9", "/"),
             listOf("4", "5", "6", "*"),
