@@ -32,7 +32,11 @@ data class NotifSettings(
     val bills: Boolean = false,
     val due: Boolean = false,
     val weekly: Boolean = false,
-    val smart: Boolean = true
+    val smart: Boolean = true,
+    val billHour: Int = 9,
+    val billMinute: Int = 0,
+    val weeklyHour: Int = 18,
+    val weeklyMinute: Int = 0
 )
 
 private const val NOTIF_FILE = "drwallet_notif"
@@ -46,7 +50,11 @@ fun loadNotif(ctx: Context): NotifSettings {
         sp.getBoolean("bills", false),
         sp.getBoolean("due", false),
         sp.getBoolean("weekly", false),
-        sp.getBoolean("smart", true)
+        sp.getBoolean("smart", true),
+        sp.getInt("bill_hour", 9),
+        sp.getInt("bill_minute", 0),
+        sp.getInt("weekly_hour", 18),
+        sp.getInt("weekly_minute", 0)
     )
 }
 
@@ -59,6 +67,10 @@ fun saveNotif(ctx: Context, s: NotifSettings) {
         .putBoolean("due", s.due)
         .putBoolean("weekly", s.weekly)
         .putBoolean("smart", s.smart)
+        .putInt("bill_hour", s.billHour)
+        .putInt("bill_minute", s.billMinute)
+        .putInt("weekly_hour", s.weeklyHour)
+        .putInt("weekly_minute", s.weeklyMinute)
         .apply()
     Reminders.rescheduleAll(ctx)
 }
@@ -127,8 +139,8 @@ object Reminders {
         try {
             val s = loadNotif(ctx)
             arm(ctx, "daily", 1001, s.daily, nextAt(s.hour, s.minute, null))
-            arm(ctx, "bills", 1002, s.bills || s.due, nextAt(9, 0, null))
-            arm(ctx, "weekly", 1003, s.weekly, nextAt(18, 0, Calendar.SUNDAY))
+            arm(ctx, "bills", 1002, s.bills || s.due, nextAt(s.billHour, s.billMinute, null))
+            arm(ctx, "weekly", 1003, s.weekly, nextAt(s.weeklyHour, s.weeklyMinute, Calendar.SUNDAY))
         } catch (e: Exception) {
         }
     }

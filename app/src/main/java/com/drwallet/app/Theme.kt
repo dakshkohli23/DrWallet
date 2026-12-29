@@ -166,7 +166,7 @@ fun readableOn(c: Color): Color = if (c.luminance() > 0.55f) Color(0xFF111111) e
  * and a colour is chosen only by a clean tap (a drag cancels the tap).
  */
 @Composable
-fun ColorPicker(selected: Long, onPick: (Long) -> Unit, size: Dp = 38.dp) {
+fun ColorPicker(selected: Long, size: Dp = 38.dp, onPick: (Long) -> Unit) {
     val pal = LocalPal.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         accentChoices.chunked(6).forEach { row ->

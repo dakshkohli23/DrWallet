@@ -3030,6 +3030,25 @@ private fun NotifRow(title: String, sub: String, checked: Boolean, onChange: (Bo
 }
 
 @Composable
+private fun TimeRow(title: String, sub: String, hour: Int, minute: Int, onPick: (Int, Int) -> Unit) {
+    val pal = LocalPal.current
+    val ctx = LocalContext.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .tap { TimePickerDialog(ctx, { _, h, m -> onPick(h, m) }, hour, minute, false).show() }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = pal.muted, fontSize = 12.sp)
+        }
+        Text(timeText(hour, minute), color = Purple, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
 fun NotificationSettingsCard() {
     val pal = LocalPal.current
     val ctx = LocalContext.current
@@ -3065,24 +3084,18 @@ fun NotificationSettingsCard() {
         SectionTitle("Notifications")
         Spacer(Modifier.height(4.dp))
         NotifRow("Daily expense reminder", "A friendly nudge to log your spending", st.daily) { applyNotif(st.copy(daily = it), it) }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .tap {
-                    TimePickerDialog(ctx, { _, h, m -> applyNotif(st.copy(hour = h, minute = m), false) }, st.hour, st.minute, false).show()
-                }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Reminder time", color = pal.text, fontWeight = FontWeight.SemiBold)
-                Text("When the daily reminder arrives", color = pal.muted, fontSize = 12.sp)
-            }
-            Text(timeText(st.hour, st.minute), color = Purple, fontWeight = FontWeight.Bold)
+        TimeRow("Reminder time", "When the daily reminder arrives", st.hour, st.minute) { h, m ->
+            applyNotif(st.copy(hour = h, minute = m), false)
         }
         NotifRow("Smart daily check-in", "Skip the reminder if you already added something today", st.smart) { applyNotif(st.copy(smart = it), false) }
         NotifRow("Upcoming bill reminders", "The day before a bill is due", st.bills) { applyNotif(st.copy(bills = it), it) }
         NotifRow("Payment due notifications", "On the due day, and once if it is overdue", st.due) { applyNotif(st.copy(due = it), it) }
-        NotifRow("Weekly financial review", "Sundays at 6:00 PM, opens Insights", st.weekly) { applyNotif(st.copy(weekly = it), it) }
+        TimeRow("Bill reminder time", "When bill notifications arrive", st.billHour, st.billMinute) { h, m ->
+            applyNotif(st.copy(billHour = h, billMinute = m), false)
+        }
+        NotifRow("Weekly financial review", "Every Sunday, opens Insights", st.weekly) { applyNotif(st.copy(weekly = it), it) }
+        TimeRow("Weekly review time", "When the Sunday review arrives", st.weeklyHour, st.weeklyMinute) { h, m ->
+            applyNotif(st.copy(weeklyHour = h, weeklyMinute = m), false)
+        }
     }
 }
