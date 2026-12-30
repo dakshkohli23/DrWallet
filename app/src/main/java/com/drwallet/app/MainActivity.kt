@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -285,6 +287,7 @@ fun App() {
             lightColorScheme(primary = Purple, background = pal.bg1, surface = pal.dialog)
         }
         MaterialTheme(colorScheme = scheme) {
+          ProvideTextStyle(TextStyle(fontFamily = Nunito)) {
             SystemBars(data.prefs.dark || key == "tab0", data.prefs.dark)
             if (showUpdate && upd.info != null) {
                 AppDialog("Update available", { showUpdate = false }, "Install", {
@@ -375,6 +378,7 @@ fun App() {
                 }
                 ToastHost(Modifier.align(Alignment.TopCenter))
             }
+          }
         }
     }
 }

@@ -5,7 +5,7 @@
     <!-- Shown by Android while the app starts, then hands over to the normal app theme. -->
     <style name="Theme.DrWallet.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/dw_splash_bg</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.DrWallet</item>
     </style>
 </resources>

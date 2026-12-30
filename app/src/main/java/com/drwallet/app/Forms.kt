@@ -412,6 +412,36 @@ fun GoalsScreen(d: AppData, nav: Nav) {
     Page("Goals", onBack = nav.back, bottom = 40.dp) { GoalsBody(d, nav) }
 }
 
+/** Active goals, saved, target and what is left. */
+@Composable
+fun GoalsSummary(d: AppData) {
+    val pal = LocalPal.current
+    val active = d.goals.filter { it.saved < it.target }
+    val saved = d.goals.sumOf { it.saved }
+    val target = d.goals.sumOf { it.target }
+    val remaining = d.goals.sumOf { maxOf(it.target - it.saved, 0.0) }
+    val next = active.filter { it.deadline > 0 }.minByOrNull { it.deadline }
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Active goals", active.size.toString(), Modifier.weight(1f))
+            StatTile("Saved", fmt(saved), Modifier.weight(1f), Green)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Target", fmt(target), Modifier.weight(1f))
+            StatTile("Remaining", fmt(remaining), Modifier.weight(1f), Amber)
+        }
+        if (next != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Next target: " + next.name + " by " + SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(next.deadline)),
+                color = pal.muted,
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
 @Composable
 fun GoalsBody(d: AppData, nav: Nav) {
     val pal = LocalPal.current
@@ -421,6 +451,8 @@ fun GoalsBody(d: AppData, nav: Nav) {
 
     Column {
         if (d.goals.isNotEmpty()) {
+            GoalsSummary(d)
+            Spacer(Modifier.height(14.dp))
             SavedSoFarCard(d.goals)
             Spacer(Modifier.height(14.dp))
         }
@@ -643,6 +675,12 @@ fun SplitsBody(d: AppData, nav: Nav) {
     val owe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
 
     Column {
+        val shared = d.splits.filter { !it.settle }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Total shared", fmt(shared.sumOf { it.amount }), Modifier.weight(1f))
+            StatTile("Split groups", shared.size.toString(), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("You are owed", fmt(owed), Modifier.weight(1f), Green)
             StatTile("You owe", fmt(owe), Modifier.weight(1f), Red)
@@ -663,6 +701,31 @@ fun SplitsBody(d: AppData, nav: Nav) {
                 Text("No splits yet. Tap New split to add one.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
             }
             groups.forEach { e -> SplitGroupRow(d, e, nav) }
+        }
+        Spacer(Modifier.height(14.dp))
+        val settles = d.splits.filter { it.settle }.sortedByDescending { it.date }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("Settlements")
+            Spacer(Modifier.height(6.dp))
+            if (settles.isEmpty()) {
+                Text("No payments recorded yet.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            settles.take(8).forEach { e ->
+                fun nm(id: Long): String = if (id == 0L) "You" else d.friends.firstOrNull { it.id == id }?.name ?: "Removed"
+                val to = e.shares.firstOrNull()?.person ?: 0L
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(nm(e.paidBy) + " paid " + nm(to), color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(e.date)), color = pal.muted, fontSize = 11.sp)
+                    }
+                    Text(fmt(e.amount), color = Green, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            }
         }
         Spacer(Modifier.height(14.dp))
         Column(

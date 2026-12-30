@@ -22,6 +22,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,6 +142,20 @@ fun Modifier.tap(onClick: () -> Unit): Modifier {
         }
         .clickable(interactionSource = src, indication = null) { onClick() }
 }
+
+/** Nunito for everything, Playfair Display for headings and big numbers. */
+val Nunito = FontFamily(
+    Font(R.font.nunito_regular, FontWeight.Normal),
+    Font(R.font.nunito_medium, FontWeight.Medium),
+    Font(R.font.nunito_semibold, FontWeight.SemiBold),
+    Font(R.font.nunito_bold, FontWeight.Bold),
+    Font(R.font.nunito_extrabold, FontWeight.ExtraBold)
+)
+val Playfair = FontFamily(
+    Font(R.font.playfair_regular, FontWeight.Normal),
+    Font(R.font.playfair_semibold, FontWeight.SemiBold),
+    Font(R.font.playfair_bold, FontWeight.Bold)
+)
 
 /** A squircle (rounded square with smooth corners), used for transaction icons. */
 val SquircleShape = GenericShape { size, _ ->
@@ -486,14 +502,14 @@ fun Page(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = bottom)
+            .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = bottom)
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
                 IconCircle(R.drawable.lucide_arrow_left) { onBack() }
                 Spacer(Modifier.width(12.dp))
             }
-            Text(title, color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(title, color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Playfair, modifier = Modifier.weight(1f))
             if (trailing != null) trailing()
         }
         Spacer(Modifier.height(16.dp))
