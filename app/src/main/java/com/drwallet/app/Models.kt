@@ -317,7 +317,21 @@ fun suggestBanks(name: String, kind: String): List<BankInfo> {
 // =====================================================
 // Data model
 // =====================================================
-val accentChoices: List<Long> = listOf(0xFF9B40DE, 0xFFFFD25E, 0xFF2EC4B6, 0xFFFF6B7A, 0xFF4F8CFF, 0xFF34D399, 0xFFB388FF)
+/** The one colour palette used for cards, categories and goals (12 colours). */
+val accentChoices: List<Long> = listOf(
+    0xFF9B40DE, // Purple
+    0xFF4F8CFF, // Blue
+    0xFF2EC4B6, // Teal
+    0xFF34D399, // Green
+    0xFF9CCC3C, // Lime
+    0xFFFFD25E, // Yellow
+    0xFFFF9A3D, // Orange
+    0xFFFF6B7A, // Coral
+    0xFFE5484D, // Red
+    0xFFF472B6, // Pink
+    0xFFD946EF, // Magenta
+    0xFF64748B  // Slate
+)
 private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97, 0xFFFF6B7A, 0xFF4F8CFF)
 
 
@@ -909,7 +923,7 @@ class BarSeries(
 )
 
 /** period: 0 = this week (days), 1 = this month (days), 2 = this year (months). prev = the same slot one period earlier. */
-fun buildBars(txs: List<Tx>, period: Int): BarSeries {
+fun buildBars(txs: List<Tx>, period: Int, type: String = "expense"): BarSeries {
     val labels = mutableListOf<String>()
     val full = mutableListOf<String>()
     val cur = mutableListOf<Double>()
@@ -927,8 +941,8 @@ fun buildBars(txs: List<Tx>, period: Int): BarSeries {
             labels.add(SimpleDateFormat("EEE", Locale.getDefault()).format(Date(s)))
             full.add(SimpleDateFormat("EEEE, d MMM", Locale.getDefault()).format(Date(s)))
             future.add(s > today)
-            cur.add(if (s > today) 0.0 else sumTx(txs, "expense", s, s + DAY_MS))
-            prev.add(sumTx(txs, "expense", s - 7 * DAY_MS, s - 6 * DAY_MS))
+            cur.add(if (s > today) 0.0 else sumTx(txs, type, s, s + DAY_MS))
+            prev.add(sumTx(txs, type, s - 7 * DAY_MS, s - 6 * DAY_MS))
         }
     } else if (period == 1) {
         val first = monthBounds(0).first
@@ -940,8 +954,8 @@ fun buildBars(txs: List<Tx>, period: Int): BarSeries {
             labels.add((i + 1).toString())
             full.add(SimpleDateFormat("d MMMM", Locale.getDefault()).format(Date(s)))
             future.add(s > today)
-            cur.add(if (s > today) 0.0 else sumTx(txs, "expense", s, s + DAY_MS))
-            prev.add(if (i < prevDays) sumTx(txs, "expense", pb.first + i * DAY_MS, pb.first + (i + 1) * DAY_MS) else 0.0)
+            cur.add(if (s > today) 0.0 else sumTx(txs, type, s, s + DAY_MS))
+            prev.add(if (i < prevDays) sumTx(txs, type, pb.first + i * DAY_MS, pb.first + (i + 1) * DAY_MS) else 0.0)
         }
     } else {
         for (m in 0..11) {
@@ -964,8 +978,8 @@ fun buildBars(txs: List<Tx>, period: Int): BarSeries {
             c.add(Calendar.MONTH, 1)
             val pe = c.timeInMillis
             future.add(s > now)
-            cur.add(if (s > now) 0.0 else sumTx(txs, "expense", s, e))
-            prev.add(sumTx(txs, "expense", ps, pe))
+            cur.add(if (s > now) 0.0 else sumTx(txs, type, s, e))
+            prev.add(sumTx(txs, type, ps, pe))
         }
     }
     return BarSeries(labels, full, cur, prev, future)
@@ -1005,23 +1019,7 @@ fun compactAmount(v: Double, indian: Boolean): String {
 // =====================================================
 class QuickEntry(val amount: Double, val note: String, val category: String, val income: Boolean)
 
-private val quickCurrencyWords = setOf("rs", "rs.", "inr", "rupees", "rupee", "₹")
-private val quickIncomeWords = setOf("salary", "income", "received", "credited", "refund", "cashback", "bonus", "interest", "freelance", "earned")
-private val quickExpenseWords = mapOf(
-    "fuel" to "Travel", "petrol" to "Travel", "diesel" to "Travel", "car" to "Travel", "cab" to "Travel", "uber" to "Travel",
-    "ola" to "Travel", "auto" to "Travel", "bus" to "Travel", "train" to "Travel", "flight" to "Travel", "taxi" to "Travel",
-    "metro" to "Travel", "toll" to "Travel", "food" to "Food", "lunch" to "Food", "dinner" to "Food", "breakfast" to "Food",
-    "tea" to "Food", "coffee" to "Food", "snack" to "Food", "snacks" to "Food", "pizza" to "Food", "burger" to "Food",
-    "restaurant" to "Food", "groceries" to "Food", "bill" to "Bills", "electricity" to "Bills", "water" to "Bills",
-    "wifi" to "Bills", "internet" to "Bills", "recharge" to "Bills", "phone" to "Bills", "mobile" to "Bills", "gas" to "Bills",
-    "shopping" to "Shopping", "clothes" to "Shopping", "shoes" to "Shopping", "amazon" to "Shopping", "flipkart" to "Shopping",
-    "medicine" to "Health", "doctor" to "Health", "pharmacy" to "Health", "hospital" to "Health", "medical" to "Health",
-    "rent" to "Rent"
-)
-private val quickIncomeCats = mapOf(
-    "salary" to "Salary", "freelance" to "Freelance", "interest" to "Interest", "cashback" to "Cashback",
-    "gift" to "Gifts", "business" to "Business", "bonus" to "Other Income", "refund" to "Other Income"
-)
+private val quickCurrencyWords = setOf("rs", "rs.", "inr", "rupees", "rupee", "₹", "rupaye", "rupay", "rupaiye")
 
 /** Finds the amount and the words around it. Returns null until there is an amount. */
 fun parseQuick(text: String, d: AppData): QuickEntry? {
@@ -1045,20 +1043,9 @@ fun parseQuick(text: String, d: AppData): QuickEntry? {
     }
     if (amountIdx < 0) return null
     val words = tokens.filterIndexed { i, w -> i != amountIdx && w.lowercase() !in quickCurrencyWords }
-    val income = words.any { it.lowercase() in quickIncomeWords }
+    val income = Words.isIncome(words.joinToString(" "))
     val cats = d.categories.filter { it.type == (if (income) "income" else "expense") }
-    val lower = " " + words.joinToString(" ").lowercase() + " "
-    var catName: String? = cats.firstOrNull { c -> lower.contains(" " + c.name.lowercase() + " ") }?.name
-    if (catName == null) {
-        val map = if (income) quickIncomeCats else quickExpenseWords
-        for (w in words) {
-            val k = map[w.lowercase().trim(',', '.')]
-            if (k != null && cats.any { it.name == k }) {
-                catName = k
-                break
-            }
-        }
-    }
+    val catName: String? = suggestCategory(d, words.joinToString(" "), income)
     val fallback = if (income) {
         (cats.firstOrNull { it.name == "Other Income" } ?: cats.firstOrNull())?.name ?: "Income"
     } else {

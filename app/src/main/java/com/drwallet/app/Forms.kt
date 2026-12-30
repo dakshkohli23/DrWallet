@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -66,7 +67,6 @@ private fun shortDate(t: Long): String = SimpleDateFormat("d MMM yyyy", Locale.g
 fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: String = "") {
     val ctx = LocalContext.current
     val pal = LocalPal.current
-    val cur = LocalCur.current
     val isIncome = (editing?.type ?: type) == "income"
     var amount by remember { mutableStateOf(if (editing != null) numText(editing.amount) else "") }
     var accId by remember { mutableStateOf(editing?.accountId ?: d.accounts.first().id) }
@@ -75,16 +75,10 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
     var category by remember { mutableStateOf(editing?.category ?: (typeCats.firstOrNull()?.name ?: (if (isIncome) "Income" else "Other"))) }
     var note by remember { mutableStateOf(editing?.note ?: "") }
     var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
-    var attach by remember { mutableStateOf(editing?.attachment ?: initialAttach) }
-    var preview by remember { mutableStateOf(false) }
     val view = LocalView.current
     var manualCat by remember { mutableStateOf(editing != null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            val n = saveAttachment(ctx, uri)
-            if (n != null) attach = n
-        }
-    }
+    var keypad by remember { mutableStateOf(false) }
+    var catList by remember { mutableStateOf(false) }
     val title = if (editing != null) {
         if (isIncome) "Edit income" else "Edit expense"
     } else {
@@ -92,152 +86,137 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
     }
     val today = dayStart(System.currentTimeMillis())
     val dd = dayStart(date)
-    val custom = dd != today && dd != today - DAY_MS
+    val dateLabel = if (dd == today) "Today" else if (dd == today - DAY_MS) "Yesterday" else shortDate(date)
+    val catObj = typeCats.firstOrNull { it.name == category }
 
-    Page(title, onBack = nav.back, bottom = 40.dp) {
-        AmountDisplay(amount)
-
-        if (d.accounts.size > 1) {
-            Spacer(Modifier.height(18.dp))
-            Text("Card or bank", color = pal.muted, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                d.accounts.forEach { a ->
-                    Chip(a.name, a.id == accId, leading = { BankBadge(a.name, a.bank, a.color, 22.dp) }) { accId = a.id }
-                }
-            }
-        }
-
-        if (typeCats.isNotEmpty()) {
-            Spacer(Modifier.height(18.dp))
-            Text("Category", color = pal.muted, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            typeCats.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { c ->
-                        Chip(
-                            c.name,
-                            c.name == category,
-                            Modifier.weight(1f),
-                            leading = { LIcon(iconFor(c.icon), if (c.name == category) Color.White else Purple, 18.dp) }
-                        ) {
-                            category = c.name
-                            manualCat = true
-                        }
+    Box(Modifier.fillMaxSize()) {
+        Page(title, onBack = nav.back, bottom = if (keypad) 380.dp else 40.dp) {
+            // cash / bank / card: small pills in the centre
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    d.accounts.forEach { a ->
+                        Chip(a.name, a.id == accId, leading = { BankBadge(a.name, a.bank, a.color, 22.dp) }) { accId = a.id }
                     }
-                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Spacer(Modifier.height(8.dp))
             }
-        }
+            Spacer(Modifier.height(16.dp))
+            AmountDisplay(amount, keypad) { keypad = true }
+            Spacer(Modifier.height(16.dp))
 
-        Spacer(Modifier.height(10.dp))
-        Text("Date", color = pal.muted, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Today", dd == today, Modifier.weight(1f)) { date = System.currentTimeMillis() }
-            Chip("Yesterday", dd == today - DAY_MS, Modifier.weight(1f)) { date = System.currentTimeMillis() - DAY_MS }
-            Chip(if (custom) shortDate(date) else "Pick date", custom, Modifier.weight(1f)) {
-                pickDate(ctx, date) { date = it }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        GField(note, { v ->
-            note = v
-            if (!manualCat) {
-                val l = Learned.lookup(ctx, catType, v)
-                if (l != null && typeCats.any { it.name == l }) category = l
-            }
-        }, "Note (optional)")
-
-        Spacer(Modifier.height(18.dp))
-        Text("Receipt or photo", color = pal.muted, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
-        if (attach.isEmpty()) {
-            GButton("Attach an image", Modifier.fillMaxWidth(), R.drawable.lucide_paperclip, filled = false) {
-                picker.launch("image/*")
-            }
-        } else {
-            val bmp = remember(attach) { loadBitmapFile(ctx, attach, 900) }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(190.dp)
-                    .clip(RoundedCornerShape(22.dp))
-            ) {
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .noRipple { preview = true }
-                    )
-                }
-                Box(
+            // category pill, with the date beside it
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .size(36.dp)
-                        .tap { attach = "" }
-                        .glass(18.dp),
-                    contentAlignment = Alignment.Center
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(50))
+                        .background(pal.chip)
+                        .noRipple { catList = true }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LIcon(R.drawable.lucide_x, pal.text, 18.dp)
+                    LIcon(iconFor(catObj?.icon ?: "package"), Purple, 18.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(category, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(6.dp))
+                    LIcon(R.drawable.lucide_chevron_down, pal.muted, 16.dp)
+                }
+                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(pal.chip)
+                        .noRipple { pickDate(ctx, date) { date = it } }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LIcon(R.drawable.lucide_calendar_clock, Purple, 18.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(dateLabel, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            GField(note, { v ->
+                note = v
+                if (!manualCat) {
+                    val l = Learned.lookup(ctx, catType, v) ?: suggestCategory(d, v, isIncome)
+                    if (l != null && typeCats.any { it.name == l }) category = l
+                }
+            }, "Note (optional)", fontSize = 14)
+
+            Spacer(Modifier.height(20.dp))
+            GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
+                val a = evalExpr(amount)
+                if (a != null && a > 0) {
+                    val now = System.currentTimeMillis()
+                    val tx = Tx(
+                        editing?.id ?: now,
+                        if (isIncome) "income" else "expense",
+                        a,
+                        accId,
+                        category,
+                        note.trim(),
+                        date,
+                        editing?.attachment ?: ""
+                    )
+                    nav.commit(d.copy(txs = d.txs.filter { it.id != tx.id } + tx))
+                    if (tx.note.isNotBlank()) Learned.remember(ctx, catType, tx.note, category)
+                    Feedback.saved(view, if (isIncome) "income" else "expense")
+                    toastOk(if (editing != null) "Changes saved" else if (isIncome) "Income added" else "Expense added")
+                    nav.back()
+                } else {
+                    toastErr("Enter an amount")
+                }
+            }
+            if (editing != null) {
+                Spacer(Modifier.height(10.dp))
+                GButton("Delete", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
+                    nav.commit(d.copy(txs = d.txs.filter { it.id != editing.id }))
+                    nav.back()
                 }
             }
         }
-
-        Spacer(Modifier.height(20.dp))
-        AmountKeypad(amount, { amount = it })
-        Spacer(Modifier.height(16.dp))
-        GButton("Save", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
-            val a = evalExpr(amount)
-            if (a != null && a > 0) {
-                val now = System.currentTimeMillis()
-                val tx = Tx(
-                    editing?.id ?: now,
-                    if (isIncome) "income" else "expense",
-                    a,
-                    accId,
-                    category,
-                    note.trim(),
-                    date,
-                    attach
-                )
-                nav.commit(d.copy(txs = d.txs.filter { it.id != tx.id } + tx))
-                if (tx.note.isNotBlank()) Learned.remember(ctx, catType, tx.note, category)
-                Feedback.saved(view, if (isIncome) "income" else "expense")
-                toastOk(if (editing != null) "Changes saved" else if (isIncome) "Income added" else "Expense added")
-                nav.back()
-            } else {
-                toastErr("Enter an amount")
-            }
-        }
-        if (editing != null) {
-            Spacer(Modifier.height(10.dp))
-            GButton("Delete", Modifier.fillMaxWidth(), R.drawable.lucide_trash_2, filled = false, color = Red) {
-                nav.commit(d.copy(txs = d.txs.filter { it.id != editing.id }))
-                nav.back()
-            }
-        }
+        KeypadOverlay(keypad, amount, { amount = it }, { keypad = false }, Modifier.align(Alignment.BottomCenter))
     }
 
-    if (preview && attach.isNotEmpty()) {
-        val big = remember(attach) { loadBitmapFile(ctx, attach, 1800) }
-        Dialog(onDismissRequest = { preview = false }) {
-            if (big != null) {
-                Image(
-                    bitmap = big.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .noRipple { preview = false }
-                )
+    if (catList) {
+        Dialog(onDismissRequest = { catList = false }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .glass(28.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 14.dp, horizontal = 8.dp)
+            ) {
+                Text("Choose a category", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+                typeCats.forEach { c ->
+                    val col = catColor(c)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .noRipple {
+                                category = c.name
+                                manualCat = true
+                                catList = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(SquircleShape)
+                                .background(lerp(col, Color.White, 0.5f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LIcon(iconFor(c.icon), col, 20.dp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (c.name == category) LIcon(R.drawable.lucide_check, Purple, 20.dp)
+                    }
+                }
             }
         }
     }
@@ -668,7 +647,22 @@ fun SplitsBody(d: AppData, nav: Nav) {
             StatTile("You owe", fmt(owe), Modifier.weight(1f), Red)
         }
         Spacer(Modifier.height(14.dp))
-        GButton("Split a bill", Modifier.fillMaxWidth(), R.drawable.lucide_users) { nav.openSplitAdd() }
+        GButton("New split", Modifier.fillMaxWidth(), R.drawable.lucide_plus) { nav.openSplitAdd() }
+        Spacer(Modifier.height(14.dp))
+        val groups = d.splits.filter { !it.settle }.sortedByDescending { it.date }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp)
+                .padding(18.dp)
+        ) {
+            SectionTitle("Split groups")
+            Spacer(Modifier.height(6.dp))
+            if (groups.isEmpty()) {
+                Text("No splits yet. Tap New split to add one.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            groups.forEach { e -> SplitGroupRow(d, e, nav) }
+        }
         Spacer(Modifier.height(14.dp))
         Column(
             Modifier
@@ -988,13 +982,15 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
     var note by remember { mutableStateOf(editing?.note ?: "") }
     var date by remember { mutableStateOf(editing?.date ?: System.currentTimeMillis()) }
     val view = LocalView.current
+    var keypadOpen by remember { mutableStateOf(false) }
     val today = dayStart(System.currentTimeMillis())
     val dd = dayStart(date)
     val custom = dd != today && dd != today - DAY_MS
     val from = d.accounts.firstOrNull { it.id == fromId }
 
-    Page(if (editing == null) "Account transfer" else "Edit transfer", onBack = nav.back, bottom = 40.dp) {
-        AmountDisplay(amount)
+    Box(Modifier.fillMaxSize()) {
+        Page(if (editing == null) "Account transfer" else "Edit transfer", onBack = nav.back, bottom = if (keypadOpen) 380.dp else 40.dp) {
+        AmountDisplay(amount, keypadOpen) { keypadOpen = true }
         Spacer(Modifier.height(18.dp))
         Text("From", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
@@ -1042,7 +1038,6 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
         Spacer(Modifier.height(18.dp))
         GField(note, { note = it }, "Note (optional)")
         Spacer(Modifier.height(20.dp))
-        AmountKeypad(amount, { amount = it })
         Spacer(Modifier.height(16.dp))
         GButton("Transfer", Modifier.fillMaxWidth(), R.drawable.lucide_arrow_left_right) {
             val a = evalExpr(amount)
@@ -1064,6 +1059,8 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
                 nav.back()
             }
         }
+    }
+        KeypadOverlay(keypadOpen, amount, { amount = it }, { keypadOpen = false }, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -1166,20 +1163,24 @@ fun BillScreen(d: AppData, editing: Bill?, nav: Nav) {
 // =====================================================
 private fun prettyExpr(s: String): String = s.replace("*", "×").replace("/", "÷").replace("-", "−")
 
-/** The amount shown at the top of Expense, Income and Transfer. */
+/** The amount shown at the top of Expense, Income and Transfer. Tap it to open the keypad. */
 @Composable
-fun AmountDisplay(expr: String) {
+fun AmountDisplay(expr: String, focused: Boolean = false, onClick: (() -> Unit)? = null) {
     val pal = LocalPal.current
     val result = evalExpr(expr)
     val hasOp = expr.drop(1).any { it in "+-*/" }
+    val shape = RoundedCornerShape(24.dp)
     Column(
         Modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.noRipple { onClick() } else Modifier)
             .glass(24.dp)
-            .padding(16.dp)
+            .then(if (focused) Modifier.border(1.5.dp, Purple, shape) else Modifier)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            if (hasOp) prettyExpr(expr) else "Amount",
+            if (hasOp) prettyExpr(expr) else if (onClick != null && expr.isEmpty()) "Tap to enter amount" else "Amount",
             color = pal.muted,
             fontSize = 13.sp,
             maxLines = 1
@@ -1188,10 +1189,43 @@ fun AmountDisplay(expr: String) {
         Text(
             fmt(result ?: 0.0),
             color = if (expr.isEmpty()) pal.muted else pal.text,
-            fontSize = 34.sp,
+            fontSize = 36.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
+    }
+}
+
+/** The keypad that slides up from the bottom while the amount is being typed. */
+@Composable
+fun KeypadOverlay(open: Boolean, expr: String, onExpr: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    androidx.compose.animation.AnimatedVisibility(
+        visible = open,
+        modifier = modifier,
+        enter = androidx.compose.animation.slideInVertically(tween(240)) { it } + androidx.compose.animation.fadeIn(tween(200)),
+        exit = androidx.compose.animation.slideOutVertically(tween(200)) { it } + androidx.compose.animation.fadeOut(tween(150))
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .background(pal.dialog)
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "Done",
+                    color = Purple,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier
+                        .noRipple { onClose() }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+            AmountKeypad(expr, onExpr)
+        }
     }
 }
 
