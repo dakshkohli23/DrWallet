@@ -117,49 +117,6 @@ _Coming soon._
   <p>A: It removes the data from the phone. Don't count on Android's backup to bring it back.</p>
 </details>
 
-<details>
-  <summary>Q: Is there an iPhone or web version?</summary>
-  <p>A: Not in this repository. It's Android only.</p>
-</details>
-
-## How do I build it myself?
-
-You need JDK 17, the Android SDK (API 34) and Gradle 8.9.
-
-```bash
-git clone https://github.com/dakshkohli23/DrWallet.git
-cd DrWallet
-gradle assembleDebug
-```
-
-The APK appears in `app/build/outputs/apk/debug/`.
-
-<details>
-  <summary><b>How it's put together</b></summary>
-
-Built with **Kotlin** and **Jetpack Compose**.
-
-```mermaid
-flowchart LR
-  UI[Screens and forms] --> M[Models and calculations]
-  M --> S[(On-device storage)]
-  R[Reminders] --> S
-  U[Updater] --> G[GitHub Releases]
-```
-
-| File | What's in it |
-| --- | --- |
-| `MainActivity.kt` | App shell and navigation |
-| `Screens.kt` | Main screens |
-| `Forms.kt` | Add and edit screens |
-| `Analysis.kt` | Deep dive and reports |
-| `Models.kt` | Data, storage and calculations |
-| `Words.kt` | Words used to guess categories |
-| `Reminders.kt` | Notifications |
-| `Updater.kt` | In-app updates |
-| `Theme.kt`, `CardUi.kt`, `Charts.kt` | Design system, cards and charts |
-
-</details>
 
 ## Contributing
 
