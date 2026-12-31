@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Switch
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -1567,7 +1568,7 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             .filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }
             .flatMap { m -> listOf(m) + list.filter { it.parent == m.name } }
         var open by remember { mutableStateOf(setOf<String>()) }
-        val rowFor: @Composable (Category) -> Unit = { c -> c ->
+        val rowFor: @Composable (Category) -> Unit = { c ->
             val isSub = c.parent.isNotEmpty() && list.any { p -> p.name == c.parent }
             val subCount = list.count { it.parent == c.name }
             val total = d.txs.filter { it.type == type && it.category in familyNames(d, c) && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
