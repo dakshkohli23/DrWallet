@@ -2689,6 +2689,9 @@ fun SettingsScreen(d: AppData, nav: Nav) {
         NotificationSettingsCard()
         Spacer(Modifier.height(16.dp))
 
+        BackupCard(d, nav)
+        Spacer(Modifier.height(16.dp))
+
         UpdateCard()
         Spacer(Modifier.height(16.dp))
 

@@ -200,6 +200,8 @@ fun UpdateCard() {
         }
         Spacer(Modifier.height(12.dp))
         if (st.status == "available") {
+            Text("If Android says it can't install the update, save a backup, uninstall the app, then install the latest APK from GitHub.", color = pal.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
             GButton("Download and install", Modifier.fillMaxWidth()) {
                 scope.launch { downloadAndInstall(ctx, st) }
             }
