@@ -336,7 +336,7 @@ private val legacyColors: List<Long> = listOf(0xFF9B40DE, 0xFFFFD35C, 0xFF3DDC97
 
 
 data class Account(val id: Long, val name: String, val bank: String, val last4: String, val opening: Double, val color: Long, val kind: String = "debit", val expiry: String = "", val network: String = "", val holder: String = "")
-data class Category(val name: String, val icon: String, val budget: Double, val type: String = "expense", val color: Long = 0L)
+data class Category(val name: String, val icon: String, val budget: Double, val type: String = "expense", val color: Long = 0L, val parent: String = "")
 data class Tx(
     val id: Long,
     val type: String,
@@ -396,13 +396,48 @@ val defaultCategories = listOf(
 
 fun defaultData() = AppData(
     accounts = listOf(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE, "cash")),
-    categories = defaultCategories,
+    categories = defaultCategories.toMutableList().also { addSeedSubCategories(it) },
     txs = emptyList(),
     goals = emptyList(),
     friends = emptyList(),
     splits = emptyList(),
     prefs = UserPrefs("Friend", "av01", "INR", true, false)
 )
+
+/** A major category with the small ones that sit under it. */
+private class SeedMajor(val type: String, val name: String, val icon: String, val subs: List<Pair<String, String>>)
+
+private val seedMajors = listOf(
+    SeedMajor("expense", "Food", "utensils", listOf("Milk" to "coffee", "Tea & Coffee" to "coffee", "Snacks" to "package", "Eating Out" to "utensils", "Fruits & Veggies" to "shopping_cart", "Sweets" to "gift")),
+    SeedMajor("expense", "Transport", "car", listOf("Fuel & CNG" to "car", "Auto & Cab" to "car", "Metro & Bus" to "car", "Parking & Toll" to "receipt", "Vehicle Service" to "wrench")),
+    SeedMajor("expense", "Travel", "plane", listOf("Trip" to "plane", "Camping" to "sun", "Hotel Stay" to "house", "Flights" to "plane", "Train Tickets" to "receipt")),
+    SeedMajor("expense", "Bills", "lightbulb", listOf("Electricity" to "lightbulb", "Water" to "activity", "Internet & WiFi" to "smartphone", "Mobile Recharge" to "smartphone", "Gas Cylinder" to "package", "Subscriptions" to "film")),
+    SeedMajor("expense", "Shopping", "shopping_bag", listOf("Groceries" to "shopping_cart", "Clothes" to "shirt", "Electronics" to "laptop", "Gift Items" to "gift")),
+    SeedMajor("expense", "Health", "heart_pulse", listOf("Medicine" to "heart_pulse", "Doctor" to "activity", "Gym" to "activity")),
+    SeedMajor("income", "Salary", "briefcase", listOf("Bonus" to "star", "Incentive" to "star")),
+    SeedMajor("income", "Business", "shopping_bag", listOf("Shop Sales" to "shopping_bag", "Services" to "briefcase")),
+    SeedMajor("income", "Interest", "trending_up", listOf("FD Interest" to "landmark", "Savings Interest" to "wallet"))
+)
+
+/** Adds the starter major and small categories that are not there yet. */
+fun addSeedSubCategories(cats: MutableList<Category>) {
+    for (m in seedMajors) {
+        if (cats.none { it.type == m.type && it.name == m.name }) cats.add(Category(m.name, m.icon, 0.0, m.type))
+        for (s in m.subs) {
+            if (cats.none { it.name == s.first }) cats.add(Category(s.first, s.second, 0.0, m.type, 0L, m.name))
+        }
+    }
+}
+
+/** The category and all the small categories under it. */
+fun familyNames(d: AppData, c: Category): Set<String> =
+    setOf(c.name) + d.categories.filter { it.type == c.type && it.parent == c.name }.map { it.name }
+
+/** The major category a name belongs to (itself when it is already a major one). */
+fun majorName(d: AppData, name: String, type: String): String {
+    val c = d.categories.firstOrNull { it.name == name && it.type == type } ?: return name
+    return if (c.parent.isNotEmpty() && d.categories.any { it.name == c.parent && it.type == type }) c.parent else name
+}
 
 private fun JSONArray.objs(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 
@@ -414,7 +449,7 @@ fun parseData(o: JSONObject): AppData {
         Account(x.getLong("id"), x.getString("name"), bankKey, x.optString("last4", ""), x.getDouble("opening"), color, x.optString("kind", "").ifEmpty { inferKind(bankKey) }, x.optString("exp", ""), x.optString("net", ""), x.optString("holder", ""))
     }.toMutableList()
     val cats = o.getJSONArray("categories").objs().map { x ->
-        Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0), x.optString("type", "expense"), x.optLong("color", 0L))
+        Category(x.getString("name"), normCategoryIcon(x.getString("emoji"), x.getString("name")), x.optDouble("budget", 0.0), x.optString("type", "expense"), x.optLong("color", 0L), x.optString("parent", ""))
     }.toMutableList()
     val txs = o.getJSONArray("txs").objs().map { x ->
         Tx(
@@ -445,6 +480,7 @@ fun parseData(o: JSONObject): AppData {
     if (cats.isEmpty()) cats.addAll(defaultCategories)
     if (cats.none { it.type == "income" }) cats.addAll(defaultIncomeCategories)
     if (cats.none { it.name == "Split" }) cats.add(Category("Split", "users", 0.0))
+    if (o.optInt("subcats", 0) < 1) addSeedSubCategories(cats)
     return AppData(
         accounts, cats, txs, goals, friends, splits,
         UserPrefs(
@@ -462,7 +498,7 @@ fun toJson(d: AppData): JSONObject {
         a.put(JSONObject().put("id", x.id).put("name", x.name).put("bank", x.bank).put("last4", x.last4).put("opening", x.opening).put("colorHex", x.color).put("kind", x.kind).put("exp", x.expiry).put("net", x.network).put("holder", x.holder))
     }
     val c = JSONArray()
-    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget).put("type", x.type).put("color", x.color))
+    for (x in d.categories) c.put(JSONObject().put("name", x.name).put("emoji", x.icon).put("budget", x.budget).put("type", x.type).put("color", x.color).put("parent", x.parent))
     val t = JSONArray()
     for (x in d.txs) {
         t.put(
@@ -493,6 +529,7 @@ fun toJson(d: AppData): JSONObject {
     o.put("goals", g)
     o.put("friends", f)
     o.put("splits", s)
+    o.put("subcats", 1)
     o.put("prefs", JSONObject().put("name", d.prefs.name).put("avatar", d.prefs.avatar).put("currency", d.prefs.currency).put("dark", d.prefs.dark).put("hide", d.prefs.hideBalance))
     return o
 }
@@ -676,7 +713,8 @@ fun buildAlerts(d: AppData, cur: Currency): List<String> {
     val b = monthBounds(0)
     for (c in d.categories.filter { it.type == "expense" }) {
         if (c.budget > 0) {
-            val spent = d.txs.filter { it.type == "expense" && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+            val fam = familyNames(d, c)
+            val spent = d.txs.filter { it.type == "expense" && it.category in fam && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
             if (spent > c.budget) {
                 out.add(c.name + " budget exceeded by " + formatMoney(spent - c.budget, cur))
             } else if (spent >= c.budget * 0.8) {
@@ -792,7 +830,7 @@ fun buildHealth(d: AppData): Health {
 
     val budgeted = d.categories.filter { it.budget > 0 }
     val within = budgeted.count { c ->
-        monthTx.filter { it.type == "expense" && it.category == c.name }.sumOf { it.amount } <= c.budget
+        monthTx.filter { it.type == "expense" && it.category in familyNames(d, c) }.sumOf { it.amount } <= c.budget
     }
     val budgetScore = if (budgeted.isEmpty()) 60 else within * 100 / budgeted.size
     val budgetNote = if (budgeted.isEmpty()) "Set budgets to improve this" else within.toString() + " of " + budgeted.size + " budgets on track"

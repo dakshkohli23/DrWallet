@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,6 +142,52 @@ fun Modifier.tap(onClick: () -> Unit): Modifier {
             scaleY = scale
         }
         .clickable(interactionSource = src, indication = null) { onClick() }
+}
+
+/** Righteous for bold and big numbers. */
+val Righteous = FontFamily(
+    Font(R.font.righteous_regular, FontWeight.Normal),
+    Font(R.font.righteous_regular, FontWeight.Medium),
+    Font(R.font.righteous_regular, FontWeight.SemiBold),
+    Font(R.font.righteous_regular, FontWeight.Bold),
+    Font(R.font.righteous_regular, FontWeight.ExtraBold)
+)
+
+/** Currency symbol as an icon (a generic banknote when there is no special icon). */
+fun currencyIconFor(code: String): Int = when (code) {
+    "INR" -> R.drawable.lucide_indian_rupee
+    "USD", "CAD", "AUD", "NZD", "SGD", "HKD", "MXN", "ARS", "CLP", "COP", "TWD" -> R.drawable.lucide_dollar_sign
+    "EUR" -> R.drawable.lucide_euro
+    "GBP", "GIP", "FKP" -> R.drawable.lucide_pound_sterling
+    "JPY", "CNY" -> R.drawable.lucide_japanese_yen
+    else -> R.drawable.lucide_banknote
+}
+
+/** An amount that shrinks to fit instead of being cut off. */
+@Composable
+fun FitText(
+    text: String,
+    color: Color,
+    fontSize: Int,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
+    textAlign: TextAlign? = null
+) {
+    var scale by remember(text, fontSize) { mutableStateOf(1f) }
+    Text(
+        text,
+        modifier = modifier,
+        color = color,
+        fontSize = (fontSize * scale).sp,
+        fontWeight = fontWeight,
+        fontFamily = fontFamily,
+        textAlign = textAlign,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        onTextLayout = { if (it.hasVisualOverflow && scale > 0.45f) scale *= 0.92f }
+    )
 }
 
 /** Nunito for everything, Playfair Display for headings and big numbers. */
@@ -410,8 +457,8 @@ fun GField(
             focusedLabelColor = Purple,
             unfocusedLabelColor = pal.muted,
             cursorColor = Purple,
-            focusedContainerColor = pal.chip,
-            unfocusedContainerColor = pal.chip
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent
         ),
         modifier = modifier
     )

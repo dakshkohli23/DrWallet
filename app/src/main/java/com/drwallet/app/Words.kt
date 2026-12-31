@@ -57,6 +57,36 @@ object Words {
             "haircut, hair cut, salon, parlour, parlor, beauty parlour, spa, massage, grooming, shaving, " +
                 "gym, gym fee, yoga, movie, movies, cinema, film, pvr, inox, bookmyshow, game, games, party, outing, picnic, trip"
         )
+        // the small categories (used when the person has them, otherwise the major one)
+        add("Milk|Food", "milk, doodh, dudh, दूध")
+        add("Tea & Coffee|Food", "chai, chaay, chay, cha, tea, coffee, coffe, kaafi, kofi, cappuccino, latte, चाय, कॉफी")
+        add("Snacks|Food", "snacks, snack, samosa, kachori, momos, momo, vada, vadapav, vada pav, vada paav, wada pav, pav bhaji, pavbhaji, golgappa, gol gappa, panipuri, pani puri, puchka, chaat, bhel, pakora, pakoda, pakode, chips, kurkure, namkeen, biscuit, fries, nashta, nasta, समोसा, वड़ा पाव")
+        add("Eating Out|Food", "restaurant, dhaba, zomato, swiggy, eatsure, cafe, pizza, burger, party food, treat, brunch")
+        add("Fruits & Veggies|Food", "fruits, fruit, phal, vegetables, veggies, sabzi, sabji, subzi, sabziyan")
+        add("Sweets|Food", "mithai, sweets, sweet, laddu, jalebi, ice cream, icecream, kulfi, cake, मिठाई")
+        add("Fuel & CNG|Transport|Travel", "petrol, patrol, petrole, diesel, disel, cng, fuel, gas, पेट्रोल, डीजल")
+        add("Auto & Cab|Transport|Travel", "ola, uber, rapido, auto, rickshaw, riksha, rikshaw, cab, taxi, ride, auto fare, ऑटो, टैक्सी")
+        add("Metro & Bus|Transport|Travel", "metro, bus, bus fare, local train, fare")
+        add("Train Tickets|Travel|Transport", "train, railway, rail, irctc, train ticket, ticket, redbus, red bus")
+        add("Parking & Toll|Transport|Travel", "parking, fastag, fast tag, toll")
+        add("Vehicle Service|Transport|Travel", "bike service, car service, mechanic, puncture, tyre, tire, bike, car, scooty, scooter")
+        add("Trip|Travel", "trip, yatra, safar, travel, tour")
+        add("Camping|Travel", "camping, camp, trek, trekking")
+        add("Hotel Stay|Travel", "stay, resort, homestay, airbnb, oyo")
+        add("Flights|Travel", "flight, flights, airfare")
+        add("Electricity|Bills", "bijli, bijli bill, bijlee, electricity, light bill, light, बिजली")
+        add("Water|Bills", "paani, pani bill, water bill, water, पानी बिल")
+        add("Internet & WiFi|Bills", "internet, wifi, wi-fi, broadband")
+        add("Mobile Recharge|Bills", "recharge, mobile recharge, jio, airtel, vi, vodafone, bsnl, phone bill, रिचार्ज")
+        add("Gas Cylinder|Bills", "cylinder, gas cylinder, lpg, सिलेंडर")
+        add("Subscriptions|Bills", "netflix, spotify, hotstar, prime, youtube premium, subscription, dth, tata sky, tatasky, dish tv")
+        add("Groceries|Shopping", "grocery, groceries, kirana, kiraana, dmart, d-mart, d mart, blinkit, zepto, bigbasket, big basket, instamart, jiomart, किराना")
+        add("Clothes|Shopping", "clothes, cloth, kapde, kapda, shirt, jeans, tshirt, t-shirt, kurta, saree, dress, shoes, joote, jute, chappal, sandal, कपड़े, जूते")
+        add("Electronics|Shopping", "electronics, charger, earphones, headphones, laptop")
+        add("Gift Items|Shopping", "gift, tohfa")
+        add("Medicine|Health", "medicine, medicines, dawai, dawa, davai, dwai, pharmacy, medical store, medical, chemist, tablet, syrup, injection, दवाई, दवा")
+        add("Doctor|Health", "doctor, dr, clinic, hospital, dentist, checkup, check up, lab test, test, apollo, physio, डॉक्टर, अस्पताल")
+        add("Gym|Health|Personal|Personal Care|Other", "gym, gym fee, yoga")
         add("Split", "split, bill split")
     }
 
@@ -70,7 +100,10 @@ object Words {
         add("Interest", "interest, byaj, byaaj, dividend, ब्याज")
         add("Cashback", "cashback, cash back, reward, rewards")
         add("Gifts", "gift, tohfa, shagun, eidi, birthday money, gift money, शगुन")
-        add("Other Income", "refund, bonus, received, credited, mila, mile, mili, aaya, aaye, paise mile, wapas, udhaar wapas, उधार वापस, मिले")
+        add("Bonus|Salary|Other Income", "bonus, incentive")
+        add("Shop Sales|Business", "dukaan, dukan, dhandha, vyapar, sales, sale, shop income")
+        add("Savings Interest|Interest", "interest, byaj, byaaj, ब्याज")
+        add("Other Income", "refund, received, credited, mila, mile, mili, aaya, aaye, paise mile, wapas, udhaar wapas, उधार वापस, मिले")
     }
 
     /** Words that make a typed line an income. */

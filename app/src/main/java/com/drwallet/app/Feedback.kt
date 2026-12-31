@@ -6,6 +6,8 @@ import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
@@ -47,17 +49,41 @@ import kotlinx.coroutines.delay
 // Vibration and sound when a transaction is saved
 // =====================================================
 object Feedback {
-    /** type: "expense", "income" or "transfer". Follows the phone's touch-vibration and silent settings. */
+    private const val FILE = "drwallet_feedback"
+
+    fun vibrationOn(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("vib", true)
+    fun soundOn(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("sound", true)
+    fun setVibration(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("vib", on).apply()
+    fun setSound(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("sound", on).apply()
+
+    /** type: "expense", "income" or "transfer". Respects the two switches in Profile. */
     fun saved(view: View, type: String) {
-        haptic(view)
-        sound(view.context, type)
+        val ctx = view.context
+        if (vibrationOn(ctx)) buzz(ctx, view)
+        if (soundOn(ctx)) sound(ctx, type)
     }
 
-    private fun haptic(view: View) {
+    private fun buzz(ctx: Context, view: View) {
+        var done = false
         try {
-            val c = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP
-            view.performHapticFeedback(c)
+            val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (v != null && v.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.vibrate(40)
+                }
+                done = true
+            }
         } catch (e: Exception) {
+        }
+        if (!done) {
+            try {
+                val c = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP
+                view.performHapticFeedback(c)
+            } catch (e: Exception) {
+            }
         }
     }
 

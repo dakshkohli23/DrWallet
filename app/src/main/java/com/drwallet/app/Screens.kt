@@ -92,6 +92,8 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = 
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val catObj = if (isTransfer) null else d.categories.firstOrNull { it.name == t.category && it.type == t.type }
+        val catCol = if (catObj != null) catColorIn(d, catObj) else null
         val badgeTint = if (t.type == "income") Green else if (isTransfer) Purple else Red
         val badgeIcon = if (t.type == "income") R.drawable.lucide_arrow_down_left else if (isTransfer) R.drawable.lucide_arrow_left_right else R.drawable.lucide_arrow_up_right
         Box(Modifier.size(50.dp)) {
@@ -100,10 +102,10 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = 
                     .size(44.dp)
                     .align(Alignment.TopStart)
                     .clip(SquircleShape)
-                    .background(pal.chip),
+                    .background(if (catCol != null) lerp(catCol, Color.White, 0.5f) else pal.chip),
                 contentAlignment = Alignment.Center
             ) {
-                LIcon(txIcon(d, t), iconTint, 22.dp)
+                LIcon(txIcon(d, t), catCol ?: iconTint, 22.dp)
             }
             Box(
                 Modifier
@@ -126,7 +128,7 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = 
                 TxPill(
                     if (isTransfer) R.drawable.lucide_arrow_left_right else txIcon(d, t),
                     if (isTransfer) "Transfer" else t.category,
-                    if (t.type == "income") Green else if (isTransfer) Purple else pal.text,
+                    catCol ?: (if (t.type == "income") Green else if (isTransfer) Purple else pal.text),
                     Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -149,11 +151,11 @@ fun TxRow(d: AppData, t: Tx, modifier: Modifier = Modifier, showDate: Boolean = 
                 }
                 Spacer(Modifier.width(8.dp))
                 if (t.type == "income") {
-                    Text("+" + fmt(t.amount), color = Green, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text("+" + fmt(t.amount), color = Green, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, fontFamily = Righteous)
                 } else if (isTransfer) {
-                    Text(fmt(t.amount), color = Purple, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(fmt(t.amount), color = Purple, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, fontFamily = Righteous)
                 } else {
-                    Text("-" + fmt(t.amount), color = if (colorAmounts) Red else pal.text, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text("-" + fmt(t.amount), color = if (colorAmounts) Red else pal.text, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, fontFamily = Righteous)
                 }
             }
         }
@@ -306,13 +308,12 @@ fun StatTile(title: String, value: String, modifier: Modifier = Modifier, valueC
     ) {
         Text(title, color = pal.muted, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
-        Text(
+        FitText(
             value,
             color = if (valueColor == Color.Unspecified) pal.text else valueColor,
+            fontSize = 18,
             fontWeight = FontWeight.Bold,
-            fontSize = 17.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            fontFamily = Righteous
         )
     }
 }
@@ -465,7 +466,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 LIcon(R.drawable.lucide_calendar_clock, pal.text, 22.dp)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Upcoming Bills", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text("Coming up", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1)
                                 Text("Add bill", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.noRipple { nav.openBill(null) })
                             }
                             if (bills.isNotEmpty()) {
@@ -514,7 +515,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                                 Text("Due " + dateText, color = pal.muted, fontSize = 12.sp, maxLines = 1)
                                             }
                                             Spacer(Modifier.width(10.dp))
-                                            Text(fmt(bill.amount), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                                            Text(fmt(bill.amount), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false, fontFamily = Righteous)
                                         }
                                     }
                                 } else {
@@ -530,7 +531,7 @@ fun HomeScreen(d: AppData, nav: Nav) {
                                             Text(dateText, color = if (daysTo < 0) Red else pal.muted, fontSize = 12.sp, maxLines = 1)
                                         }
                                         Spacer(Modifier.width(10.dp))
-                                        Text(fmt(bill.amount), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                                        Text(fmt(bill.amount), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, fontFamily = Righteous)
                                         Spacer(Modifier.width(12.dp))
                                         PayCircle { payNow() }
                                     }
@@ -794,11 +795,11 @@ fun DailyTrendCard(txs: List<Tx>, type: String = "expense", title: String = "Dai
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text(series.fullLabels[sel], color = ink.copy(alpha = 0.6f), fontSize = 12.sp)
-                Text(fmt(series.cur[sel]), color = ink, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1)
+                Text(fmt(series.cur[sel]), color = ink, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1, fontFamily = Righteous)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(prevNames[period], color = ink.copy(alpha = 0.6f), fontSize = 11.sp)
-                Text(fmt(series.prev[sel]), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                Text(fmt(series.prev[sel]), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, fontFamily = Righteous)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -852,7 +853,7 @@ fun DailyTrendCard(txs: List<Tx>, type: String = "expense", title: String = "Dai
             Spacer(Modifier.width(6.dp))
             Text(prevNames[period], color = ink.copy(alpha = 0.7f), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text("Total " + fmt(total), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+            Text("Total " + fmt(total), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, fontFamily = Righteous)
         }
     }
 }
@@ -996,7 +997,7 @@ fun SplitGroupRow(d: AppData, e: SplitEntry, nav: Nav) {
                 Text("Paid by " + nm(e.paidBy) + " • " + names.size + " people", color = pal.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(10.dp))
-            Text(fmt(e.amount), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false)
+            Text(fmt(e.amount), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, softWrap = false, fontFamily = Righteous)
         }
         Spacer(Modifier.height(10.dp))
         Box(
@@ -1041,7 +1042,7 @@ fun TrendCard(t: Trend, hasData: Boolean) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text((if (up) "+" else "") + fmt(t.diff), color = tint, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1)
+                    Text((if (up) "+" else "") + fmt(t.diff), color = tint, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, fontFamily = Righteous)
                     Text(
                         if (t.pct != null) (if (up) "+" else "") + (Math.round(t.pct * 10) / 10.0) + "% vs last month" else "No data for last month yet",
                         color = pal.muted,
@@ -1321,7 +1322,7 @@ fun SavedSoFarCard(goals: List<Goal>) {
                     .background(Green)
             )
             Spacer(Modifier.width(8.dp))
-            Text(fmt((target - saved).coerceAtLeast(0.0)) + " to go", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(fmt((target - saved).coerceAtLeast(0.0)) + " to go", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, fontFamily = Righteous)
         }
     }
 }
@@ -1369,7 +1370,7 @@ fun PlanningOverview(d: AppData) {
             .glass(28.dp, tint = Purple.copy(alpha = 0.18f))
             .padding(18.dp)
     ) {
-        Text("Planning progress", color = pal.muted, fontSize = 13.sp)
+        Text("Goal progress", color = pal.muted, fontSize = 13.sp)
         Spacer(Modifier.height(4.dp))
         if (d.goals.isEmpty()) {
             Text("No goals yet", color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -1433,7 +1434,7 @@ fun CardsPane(d: AppData, nav: Nav) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("Where your money sits")
+            SectionTitle("Money map")
             Spacer(Modifier.height(4.dp))
             Text(
                 if (hide) DOTS else fmt(balances.sumOf { it.second }) + " across " + d.accounts.size + " account" + (if (d.accounts.size == 1) "" else "s"),
@@ -1516,6 +1517,13 @@ fun CardsPane(d: AppData, nav: Nav) {
 private fun sumAcc(d: AppData, a: Account, type: String, from: Long, to: Long): Double =
     d.txs.filter { it.accountId == a.id && it.type == type && it.date >= from && it.date < to }.sumOf { it.amount }
 
+/** Colour of a category; a small one with no colour of its own takes its major category's colour. */
+fun catColorIn(d: AppData, c: Category): Color {
+    if (c.color != 0L) return Color(c.color)
+    val parent = d.categories.firstOrNull { it.type == c.type && it.name == c.parent }
+    return if (parent != null) catColor(parent) else catColor(c)
+}
+
 fun catColor(c: Category): Color =
     if (c.color != 0L) Color(c.color) else chartColors[(c.name.hashCode() and 0x7fffffff) % chartColors.size]
 
@@ -1541,13 +1549,18 @@ fun CategoriesPane(d: AppData, nav: Nav) {
         Spacer(Modifier.height(12.dp))
         GButton("Add category", Modifier.fillMaxWidth(), R.drawable.lucide_plus, filled = false) { showAdd = true }
         Spacer(Modifier.height(12.dp))
-        list.forEach { c ->
-            val total = d.txs.filter { it.type == type && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
-            val col = catColor(c)
+        val ordered = list
+            .filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }
+            .flatMap { m -> listOf(m) + list.filter { it.parent == m.name } }
+        ordered.forEach { c ->
+            val isSub = c.parent.isNotEmpty() && list.any { p -> p.name == c.parent }
+            val subCount = list.count { it.parent == c.name }
+            val total = d.txs.filter { it.type == type && it.category in familyNames(d, c) && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+            val col = catColorIn(d, c)
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp)
+                    .padding(start = if (isSub) 26.dp else 0.dp, bottom = 10.dp)
                     .glass(20.dp)
                     .noRipple { editCat = c }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1555,22 +1568,28 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             ) {
                 Box(
                     Modifier
-                        .size(46.dp)
+                        .size(if (isSub) 38.dp else 46.dp)
                         .clip(SquircleShape)
                         .background(lerp(col, Color.White, 0.5f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    LIcon(iconFor(c.icon), col, 22.dp)
+                    LIcon(iconFor(c.icon), col, if (isSub) 18.dp else 22.dp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(c.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text((if (type == "income") "Received " else "Spent ") + fmt(total), color = pal.muted, fontSize = 11.sp, maxLines = 1)
+                    Text(c.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = if (isSub) 14.sp else 15.sp)
+                    Text(
+                        (if (type == "income") "Received " else "Spent ") + fmt(total) + (if (subCount > 0) "  •  " + subCount + " under it" else ""),
+                        color = pal.muted,
+                        fontSize = 11.sp
+                    )
                 }
                 Box(
                     Modifier
                         .tap {
-                            if (list.size > 1) {
+                            if (subCount > 0) {
+                                toastErr("Remove the categories under " + c.name + " first")
+                            } else if (list.size > 1) {
                                 nav.commit(d.copy(categories = d.categories.filter { !(it.type == type && it.name == c.name) }))
                                 toastOk("Category deleted")
                             } else {
@@ -1600,10 +1619,12 @@ fun CategoryDialog(d: AppData, nav: Nav, startType: String, editing: Category?, 
         mutableStateOf(
             if (editing == null) accentChoices[0]
             else if (editing.color != 0L) editing.color
-            else catColor(editing).toArgb().toLong() and 0xFFFFFFFFL
+            else catColorIn(d, editing).toArgb().toLong() and 0xFFFFFFFFL
         )
     }
+    var parent by remember { mutableStateOf("") }
     val keys = if (type == "income") incomeIconKeys else categoryIconKeys
+    val majorList = d.categories.filter { it.type == type && it.parent.isEmpty() }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -1624,11 +1645,29 @@ fun CategoryDialog(d: AppData, nav: Nav, startType: String, editing: Category?, 
                 Segmented(listOf("Expense", "Income"), if (type == "income") 1 else 0) {
                     type = if (it == 1) "income" else "expense"
                     icon = if (type == "income") incomeIconKeys[0] else categoryIconKeys[0]
+                    parent = ""
                 }
                 Spacer(Modifier.height(16.dp))
                 GField(name, { name = it }, "Category name")
+                Spacer(Modifier.height(16.dp))
+                Text("Put it under", color = pal.muted, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("Main category", parent.isEmpty()) { parent = "" }
+                    majorList.forEach { m ->
+                        Chip(
+                            m.name,
+                            parent == m.name,
+                            leading = { LIcon(iconFor(m.icon), if (parent == m.name) Color.White else catColorIn(d, m), 16.dp) }
+                        ) {
+                            parent = m.name
+                            color = catColorIn(d, m).toArgb().toLong() and 0xFFFFFFFFL
+                        }
+                    }
+                }
             } else {
                 Text(editing.name, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                if (editing.parent.isNotEmpty()) Text("Under " + editing.parent, color = Purple, fontSize = 12.sp)
                 Text("Name stays the same so past transactions keep their category.", color = pal.muted, fontSize = 12.sp)
             }
             Spacer(Modifier.height(16.dp))
@@ -1676,7 +1715,7 @@ fun CategoryDialog(d: AppData, nav: Nav, startType: String, editing: Category?, 
                     } else if (d.categories.any { it.type == type && it.name.equals(n, ignoreCase = true) }) {
                         toastErr("That category already exists")
                     } else {
-                        nav.commit(d.copy(categories = d.categories + Category(n, icon, 0.0, type, color)))
+                        nav.commit(d.copy(categories = d.categories + Category(n, icon, 0.0, type, color, parent)))
                         toastOk("Category added")
                         onClose()
                     }
@@ -1719,7 +1758,7 @@ fun InsightsScreen(d: AppData, nav: Nav) {
                 }
             }
         ) {
-            Text("Here's how you've been spending", color = pal.muted, fontSize = 13.sp)
+            Text("Where your money goes", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconCircle(R.drawable.lucide_chevron_left, 36.dp) { off -= 1 }
@@ -1757,7 +1796,7 @@ fun InsightsScreen(d: AppData, nav: Nav) {
     }
 }
 
-/** Top of Insights: the month's biggest categories on an arc, and the total spent. */
+/** Top of Insights: biggest major categories on an arc, with the month's spending inside it. */
 @Composable
 fun InsightsHero(d: AppData, off: Int) {
     val pal = LocalPal.current
@@ -1768,96 +1807,109 @@ fun InsightsHero(d: AppData, off: Int) {
     val total = cur.sumOf { it.amount }
     val prevTotal = sumTx(d.txs, "expense", pb.first, pb.second)
     val diff = total - prevTotal
-    val spent = cur.groupBy { it.category }
+    val spent = cur.groupBy { majorName(d, it.category, "expense") }
         .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
         .sortedByDescending { it.second }
-    // always five circles: biggest spenders first, then your other categories
-    val top = (spent + d.categories.filter { it.type == "expense" && spent.none { p -> p.first == it.name } }.map { Pair(it.name, 0.0) }).take(5)
+    val majors = d.categories.filter { c -> c.type == "expense" && (c.parent.isEmpty() || d.categories.none { p -> p.type == "expense" && p.name == c.parent }) }
+    // always five circles: biggest spenders first, then your other major categories
+    val top = (spent + majors.filter { c -> spent.none { p -> p.first == c.name } }.map { Pair(it.name, 0.0) }).take(5)
     var selIdx by remember(off) { mutableStateOf(0) }
     val si = selIdx.coerceIn(0, maxOf(top.size - 1, 0))
     val selCat = top.getOrNull(si)
     val pct = if (selCat != null && total > 0) selCat.second / total * 100.0 else 0.0
-    val offsets = listOf(0, 16, 22, 16, 0)
+    val padEnd = listOf(14, 2, 2, 16, 44)
 
-    Column {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(290.dp)
-        ) {
-            Text(monthShort, color = pal.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopStart).padding(top = 30.dp))
-            if (selCat != null) {
-                val c = d.categories.firstOrNull { it.type == "expense" && it.name == selCat.first }
-                Row(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 84.dp, top = 12.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Brush.horizontalGradient(listOf(PurpleDeep, Purple)))
-                        .padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LIcon(iconFor(c?.icon ?: "package"), Color.White, 20.dp)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(selCat.first, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1)
-                        Text("%.1f".format(pct) + "%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1)
-                    }
-                }
-            } else {
-                Text("No expenses this month", color = pal.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopStart).padding(start = 84.dp, top = 30.dp))
-            }
-            top.forEachIndexed { i, p ->
-                val c = d.categories.firstOrNull { it.type == "expense" && it.name == p.first }
-                val col = if (c != null) catColor(c) else Purple
-                val on = i == si
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(330.dp)
+    ) {
+        val w = maxWidth
+        Text(monthShort, color = pal.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopStart).padding(top = 40.dp))
+        if (selCat != null) {
+            val c = majors.firstOrNull { it.name == selCat.first } ?: d.categories.firstOrNull { it.type == "expense" && it.name == selCat.first }
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = w * 0.26f, y = 10.dp)
+                    .graphicsLayer { rotationZ = 20f }
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(PurpleDeep, Purple)))
+                    .padding(start = 8.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = (78 + i * 54).dp, end = offsets[i].dp)
-                        .size(46.dp)
-                        .then(if (on) Modifier.border(2.5.dp, Purple, CircleShape) else Modifier)
-                        .padding(if (on) 3.dp else 0.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(lerp(col, Color.White, 0.5f))
-                        .noRipple { selIdx = i },
+                        .background(Color.White.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    LIcon(iconFor(c?.icon ?: "package"), col, 22.dp)
+                    LIcon(iconFor(c?.icon ?: "package"), Color.White, 20.dp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(selCat.first, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1)
+                    Text("%.1f".format(pct) + "%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFamily = Righteous, maxLines = 1)
                 }
             }
         }
-        Text(if (off == 0) "Total expenses this month" else "Total expenses in " + monthShort, color = pal.muted, fontSize = 14.sp)
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(moneyAnim(total), color = pal.text, fontSize = 38.sp, fontWeight = FontWeight.Bold, fontFamily = Playfair, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(8.dp))
-            LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 22.dp)
+        top.forEachIndexed { i, p ->
+            val c = majors.firstOrNull { it.name == p.first }
+            val col = if (c != null) catColorIn(d, c) else Purple
+            val on = i == si
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = (78 + i * 52).dp, end = padEnd[i].dp)
+                    .size(46.dp)
+                    .then(if (on) Modifier.border(2.5.dp, Purple, CircleShape) else Modifier)
+                    .padding(if (on) 3.dp else 0.dp)
+                    .clip(CircleShape)
+                    .background(lerp(col, Color.White, 0.5f))
+                    .noRipple { selIdx = i },
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(iconFor(c?.icon ?: "package"), col, 22.dp)
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Box(
+        // inside the arc, on the left: what was spent
+        Column(
             Modifier
-                .clip(RoundedCornerShape(50))
-                .border(1.dp, pal.muted.copy(alpha = 0.5f), RoundedCornerShape(50))
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(0.62f)
         ) {
-            Text(
-                (if (diff > 0) "+" else if (diff < 0) "-" else "") + fmt(Math.abs(diff)) + " vs last month",
-                color = pal.text,
-                fontSize = 13.sp,
-                maxLines = 1
-            )
+            Text(if (off == 0) "Spent this month" else "Spent in " + monthShort, color = pal.muted, fontSize = 14.sp, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FitText(
+                    fmt(total),
+                    color = pal.text,
+                    fontSize = 36,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = Righteous,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(6.dp))
+                LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 20.dp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .border(1.dp, pal.muted.copy(alpha = 0.5f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                FitText(
+                    (if (diff > 0) "+" else if (diff < 0) "-" else "") + fmt(Math.abs(diff)) + " vs last month",
+                    color = pal.text,
+                    fontSize = 12
+                )
+            }
         }
     }
 }
+
 
 @Composable
 private fun InsightCard(title: String, small: String, value: String, pillText: String?, pillColor: Color, modifier: Modifier = Modifier) {
@@ -1875,7 +1927,7 @@ private fun InsightCard(title: String, small: String, value: String, pillText: S
         Text(small, color = pal.muted, fontSize = 12.sp, maxLines = 1)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(value, color = pal.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            FitText(value, color = pal.text, fontSize = 24, fontWeight = FontWeight.Bold, fontFamily = Righteous, modifier = Modifier.weight(1f, fill = false))
             if (pillText != null) {
                 Spacer(Modifier.width(8.dp))
                 Box(
@@ -1983,7 +2035,7 @@ fun OverviewPane(d: AppData, off: Int) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("Last 6 months")
+            SectionTitle("6 months")
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LegendDot(Green, "Income", "")
@@ -2042,7 +2094,7 @@ fun TrendCard(d: AppData, type: String, color: Color, title: String) {
                 Text(l, color = pal.muted, fontSize = 12.sp, modifier = Modifier.width(36.dp))
                 ProgressBar((values[i] / maxV).toFloat(), color, Modifier.weight(1f), 10.dp)
                 Spacer(Modifier.width(10.dp))
-                Text(fmt(values[i]), color = pal.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(fmt(values[i]), color = pal.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, fontFamily = Righteous)
             }
         }
     }
@@ -2086,12 +2138,12 @@ fun ExpenseDashboard(d: AppData, off: Int, nav: Nav) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("Budget comparison")
+            SectionTitle("Budget check")
             Spacer(Modifier.height(6.dp))
             val budgeted = d.categories.filter { it.type == "expense" && it.budget > 0 }
             if (budgeted.isEmpty()) Text("Set a monthly limit for a category in Planning to compare it here.", color = pal.muted, fontSize = 13.sp)
             budgeted.forEach { c ->
-                val spent = sumTx(d.txs.filter { it.category == c.name }, "expense", b.first, b.second)
+                val spent = sumTx(d.txs.filter { it.category in familyNames(d, c) }, "expense", b.first, b.second)
                 val frac = (spent / c.budget).toFloat()
                 val barColor = if (frac >= 1f) Red else if (frac >= 0.8f) Amber else Green
                 Column(Modifier.padding(vertical = 7.dp)) {
@@ -2129,7 +2181,7 @@ fun IncomeDashboard(d: AppData, off: Int, nav: Nav) {
                 .padding(20.dp)
         ) {
             Text("Total income", color = pal.muted, fontSize = 13.sp)
-            Text(moneyAnim(total), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(moneyAnim(total), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Righteous)
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2143,7 +2195,7 @@ fun IncomeDashboard(d: AppData, off: Int, nav: Nav) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("Income sources")
+            SectionTitle("Sources")
             Spacer(Modifier.height(8.dp))
             if (bySource.isEmpty()) Text("No income in this month.", color = pal.muted)
             bySource.forEachIndexed { i, p ->
@@ -2155,7 +2207,7 @@ fun IncomeDashboard(d: AppData, off: Int, nav: Nav) {
                             Spacer(Modifier.width(8.dp))
                             Text(p.first, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        Text(fmt(p.second), color = pal.text, fontWeight = FontWeight.Bold)
+                        Text(fmt(p.second), color = pal.text, fontWeight = FontWeight.Bold, fontFamily = Righteous)
                     }
                     Spacer(Modifier.height(6.dp))
                     ProgressBar((p.second / maxV).toFloat(), chartColors[i % chartColors.size], height = 8.dp)
@@ -2189,7 +2241,7 @@ fun TransferDashboard(d: AppData, off: Int, nav: Nav) {
                 .padding(20.dp)
         ) {
             Text("Total transferred", color = pal.muted, fontSize = 13.sp)
-            Text(moneyAnim(total), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(moneyAnim(total), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Righteous)
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2203,7 +2255,7 @@ fun TransferDashboard(d: AppData, off: Int, nav: Nav) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("From and to")
+            SectionTitle("Routes")
             Spacer(Modifier.height(8.dp))
             if (routes.isEmpty()) Text("No transfers in this month.", color = pal.muted)
             routes.forEach { r ->
@@ -2212,7 +2264,7 @@ fun TransferDashboard(d: AppData, off: Int, nav: Nav) {
                         Text(nameOf(r.first.first) + " to " + nameOf(r.first.second), color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(r.second.toString() + " transfer" + (if (r.second == 1) "" else "s"), color = pal.muted, fontSize = 11.sp)
                     }
-                    Text(fmt(r.third), color = Purple, fontWeight = FontWeight.Bold)
+                    Text(fmt(r.third), color = Purple, fontWeight = FontWeight.Bold, fontFamily = Righteous)
                 }
             }
         }
@@ -2254,7 +2306,7 @@ fun SpendingPane(d: AppData, off: Int) {
                 .padding(20.dp)
         ) {
             Text("Spent", color = pal.muted, fontSize = 13.sp)
-            Text(moneyAnim(spent), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(moneyAnim(spent), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Righteous)
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2292,7 +2344,7 @@ fun SpendingPane(d: AppData, off: Int) {
                         }
                         Text(deltaText, color = if (up) Red else Green, fontSize = 12.sp)
                         Spacer(Modifier.width(10.dp))
-                        Text(fmt(p.second), color = pal.text, fontWeight = FontWeight.Bold)
+                        Text(fmt(p.second), color = pal.text, fontWeight = FontWeight.Bold, fontFamily = Righteous)
                     }
                     Spacer(Modifier.height(6.dp))
                     ProgressBar((p.second / maxV).toFloat(), chartColors[i % chartColors.size], height = 8.dp)
@@ -2308,7 +2360,7 @@ fun SpendingPane(d: AppData, off: Int) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("Where you go most")
+            SectionTitle("Top spends")
             Spacer(Modifier.height(6.dp))
             if (top.isEmpty()) Text("Nothing yet.", color = pal.muted)
             top.forEachIndexed { i, t ->
@@ -2318,7 +2370,7 @@ fun SpendingPane(d: AppData, off: Int) {
                         Text(t.first, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(t.second.toString() + " payment" + (if (t.second == 1) "" else "s"), color = pal.muted, fontSize = 11.sp)
                     }
-                    Text(fmt(t.third), color = pal.text, fontWeight = FontWeight.Bold)
+                    Text(fmt(t.third), color = pal.text, fontWeight = FontWeight.Bold, fontFamily = Righteous)
                 }
             }
         }
@@ -2357,7 +2409,7 @@ fun CashflowPane(d: AppData) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("Last 6 months")
+            SectionTitle("6 months")
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LegendDot(Green, "Income", "")
@@ -2370,51 +2422,144 @@ fun CashflowPane(d: AppData) {
 }
 
 @Composable
+private fun BudgetBar(frac: Float, color: Color) {
+    val pal = LocalPal.current
+    val anim by animateFloatAsState(targetValue = frac.coerceIn(0f, 1f), animationSpec = tween(600), label = "budgetBar")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .clip(RoundedCornerShape(50))
+            .background(pal.chip)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(anim)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
+                .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))
+        )
+    }
+}
+
+@Composable
 fun BudgetsPane(d: AppData, off: Int, nav: Nav) {
     val pal = LocalPal.current
     val b = monthBounds(off)
     var editing by remember { mutableStateOf<Category?>(null) }
     var text by remember { mutableStateOf("") }
+    val majors = d.categories.filter { it.type == "expense" && (it.parent.isEmpty() || d.categories.none { p -> p.type == "expense" && p.name == it.parent }) }
+    fun spentOf(c: Category): Double {
+        val fam = familyNames(d, c)
+        return d.txs.filter { it.type == "expense" && it.category in fam && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+    }
+    val budgeted = majors.filter { it.budget > 0 }
+    val totalBudget = budgeted.sumOf { it.budget }
+    val totalSpent = budgeted.sumOf { spentOf(it) }
+    val left = totalBudget - totalSpent
+    val cal = Calendar.getInstance()
+    val daysLeft = if (off == 0) maxOf(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH) - cal.get(Calendar.DAY_OF_MONTH) + 1) else 0
 
     Column {
-        Text("Set a monthly limit for a category and watch the bar fill.", color = pal.muted, fontSize = 13.sp)
-        Spacer(Modifier.height(12.dp))
-        d.categories.filter { it.type == "expense" }.forEach { c ->
-            val spent = d.txs.filter { it.type == "expense" && it.category == c.name && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+        // overall card
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp, tint = Purple.copy(alpha = 0.2f))
+                .padding(20.dp)
+        ) {
+            Text(if (left >= 0) "Left to spend" else "Over budget by", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            FitText(
+                if (totalBudget > 0) fmt(Math.abs(left)) else "No limits yet",
+                color = if (left >= 0) pal.text else Red,
+                fontSize = 32,
+                fontWeight = FontWeight.Bold,
+                fontFamily = Righteous
+            )
+            if (totalBudget > 0) {
+                Spacer(Modifier.height(12.dp))
+                BudgetBar((totalSpent / totalBudget).toFloat(), if (totalSpent > totalBudget) Red else if (totalSpent >= totalBudget * 0.8) Amber else Green)
+                Spacer(Modifier.height(8.dp))
+                Text(fmt(totalSpent) + " of " + fmt(totalBudget) + " spent", color = pal.muted, fontSize = 12.sp)
+                if (daysLeft > 0 && left > 0) Text("About " + fmt(left / daysLeft) + " a day for " + daysLeft + " more days", color = pal.muted, fontSize = 12.sp)
+            } else {
+                Spacer(Modifier.height(6.dp))
+                Text("Tap a category below to set its monthly limit.", color = pal.muted, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        majors.forEach { c ->
+            val spent = spentOf(c)
             val frac = if (c.budget > 0) (spent / c.budget).toFloat() else 0f
-            val barColor = if (frac >= 1f) Red else if (frac >= 0.8f) Amber else Green
+            val status = if (frac >= 1f) Red else if (frac >= 0.8f) Amber else Green
+            val col = catColorIn(d, c)
+            val remaining = c.budget - spent
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp)
+                    .padding(bottom = 12.dp)
                     .tap {
                         editing = c
                         text = if (c.budget > 0) numText(c.budget) else ""
                     }
-                    .glass(22.dp)
+                    .glass(26.dp)
                     .padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        LIcon(iconFor(c.icon), Purple, 20.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(SquircleShape)
+                            .background(lerp(col, Color.White, 0.5f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LIcon(iconFor(c.icon), col, 24.dp)
                     }
-                    if (c.budget > 0) {
-                        Text(fmt(spent) + " / " + fmt(c.budget), color = pal.muted, fontSize = 12.sp)
-                    } else {
-                        Text("Set budget", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(
+                            if (c.budget > 0) fmt(spent) + " of " + fmt(c.budget) else fmt(spent) + " spent, no limit",
+                            color = pal.muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background((if (c.budget > 0) status else Purple).copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            if (c.budget > 0) "%.0f".format(frac * 100f) + "%" else "Set limit",
+                            color = if (c.budget > 0) status else Purple,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            fontFamily = if (c.budget > 0) Righteous else null,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
                 if (c.budget > 0) {
-                    Spacer(Modifier.height(10.dp))
-                    ProgressBar(frac, barColor, height = 10.dp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (spent > c.budget) "Over by " + fmt(spent - c.budget) else fmt(c.budget - spent) + " left",
-                        color = if (spent > c.budget) Red else pal.muted,
-                        fontSize = 12.sp
-                    )
+                    Spacer(Modifier.height(14.dp))
+                    BudgetBar(frac, status)
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (remaining < 0) "Over by " + fmt(-remaining) else fmt(remaining) + " left",
+                            color = if (remaining < 0) Red else pal.text,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (daysLeft > 0 && remaining > 0) {
+                            Text(fmt(remaining / daysLeft) + " a day", color = pal.muted, fontSize = 12.sp)
+                        }
+                    }
                 }
             }
         }
@@ -2428,7 +2573,7 @@ fun BudgetsPane(d: AppData, off: Int, nav: Nav) {
             editing = null
         }) {
             Column {
-                Text("Monthly limit. Leave empty to remove it.", color = pal.muted, fontSize = 13.sp)
+                Text("Monthly limit. Includes the categories under it. Leave empty to remove it.", color = pal.muted, fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 GField(text, { v -> if (validAmount(v)) text = v }, "Amount", keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
             }
@@ -2524,7 +2669,7 @@ fun SettingsScreen(d: AppData, nav: Nav) {
                     .background(pal.chip),
                 contentAlignment = Alignment.Center
             ) {
-                Text(cur.symbol.trim(), color = Purple, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                LIcon(currencyIconFor(cur.code), Purple, 22.dp)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -2536,6 +2681,9 @@ fun SettingsScreen(d: AppData, nav: Nav) {
         Spacer(Modifier.height(16.dp))
 
         }
+        Spacer(Modifier.height(16.dp))
+
+        FeedbackSettingsCard()
         Spacer(Modifier.height(16.dp))
 
         NotificationSettingsCard()
@@ -2593,16 +2741,20 @@ fun BalanceHeader(total: Double, hide: Boolean, cur: Currency, onEye: () -> Unit
             if (hide) {
                 Text(cur.symbol.trim() + "••••••", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             } else {
+                var balScale by remember(whole, dec) { mutableStateOf(1f) }
                 Text(
                     buildAnnotatedString {
                         append(whole)
                         withStyle(SpanStyle(color = soft)) { append(dec) }
                     },
                     color = Color.White,
-                    fontSize = 36.sp,
+                    fontSize = (36 * balScale).sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = Playfair,
+                    fontFamily = Righteous,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    onTextLayout = { if (it.hasVisualOverflow && balScale > 0.45f) balScale *= 0.92f },
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
@@ -2652,7 +2804,7 @@ fun MoneyTile(
             Text(label, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
         }
         Spacer(Modifier.height(5.dp))
-        Text(value, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1)
+        FitText(value, color = Color.White, fontSize = 20, fontWeight = FontWeight.ExtraBold, fontFamily = Righteous)
     }
 }
 
@@ -2707,11 +2859,11 @@ fun CardStack(d: AppData, sel: Int, hide: Boolean, onCycle: () -> Unit, onAdd: (
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                     Column {
                         Text("Balance", color = fg.copy(alpha = 0.8f), fontSize = 13.sp)
-                        Text(if (hide) DOTS else fmt(balanceOf(d, acc)), color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(if (hide) DOTS else fmt(balanceOf(d, acc)), color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, fontFamily = Righteous)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Spent this month", color = fg.copy(alpha = 0.8f), fontSize = 11.sp)
-                        Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Righteous)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -2898,7 +3050,7 @@ fun QuickTxSheet(d: AppData, nav: Nav, type: String, onClose: () -> Unit) {
 @Composable
 fun CardsScreen(d: AppData, nav: Nav) {
     var seg by remember { mutableStateOf(0) }
-    Page("Cards & Category") {
+    Page("Cards") {
         TopTabs(listOf("Cards", "Category"), seg) { seg = it }
         Spacer(Modifier.height(18.dp))
         AnimatedContent(
@@ -3167,7 +3319,7 @@ fun GlassCardContent(a: Account, fg: Color, balance: Double, hide: Boolean, spen
         Spacer(Modifier.height(14.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.75f), fontSize = 11.sp)
-            Text(if (hide) DOTS else fmt(shown), color = fg, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(if (hide) DOTS else fmt(shown), color = fg, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, fontFamily = Righteous)
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().height(if (reserveNotch) 54.dp else 38.dp), verticalAlignment = Alignment.Bottom) {
@@ -3186,7 +3338,7 @@ fun GlassCardContent(a: Account, fg: Color, balance: Double, hide: Boolean, spen
             if (!reserveNotch && spent != null) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text("Spent this month", color = fg.copy(alpha = 0.7f), fontSize = 10.sp)
-                    Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (hide) DOTS else fmt(spent), color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Righteous)
                 }
             }
         }
@@ -3409,6 +3561,7 @@ fun CalendarPane(d: AppData) {
 fun QuickAddDialog(d: AppData, nav: Nav, onClose: () -> Unit) {
     val pal = LocalPal.current
     val ctx = LocalContext.current
+    val view = LocalView.current
     val cur = LocalCur.current
     var text by remember { mutableStateOf("") }
     var accId by remember { mutableStateOf(d.accounts.first().id) }
@@ -3432,7 +3585,7 @@ fun QuickAddDialog(d: AppData, nav: Nav, onClose: () -> Unit) {
                 .padding(20.dp)
         ) {
             ToastInline()
-            Text("Type a transaction", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Quick add", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Text("For example: car fuel 100", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             GField(text, { text = it }, "What did you spend or receive?")
@@ -3511,6 +3664,7 @@ fun QuickAddDialog(d: AppData, nav: Nav, onClose: () -> Unit) {
                         val now = System.currentTimeMillis()
                         val tx = Tx(now, if (entry.income) "income" else "expense", entry.amount, acc.id, entry.category, entry.note, now, "")
                         nav.commit(d.copy(txs = d.txs + tx))
+                        Feedback.saved(view, baseType)
                         if (chosenCat != null) Learned.remember(ctx, baseType, entry.note, entry.category)
                         toastOk(entry.note + " " + formatMoney(entry.amount, cur) + (if (entry.income) " added to " else " deducted from ") + acc.name)
                         onClose()
@@ -3598,19 +3752,45 @@ fun NotificationSettingsCard() {
     ) {
         SectionTitle("Notifications")
         Spacer(Modifier.height(4.dp))
-        NotifRow("Daily expense reminder", "A friendly nudge to log your spending", st.daily) { applyNotif(st.copy(daily = it), it) }
+        NotifRow("Daily nudge", "A friendly nudge to log your spending", st.daily) { applyNotif(st.copy(daily = it), it) }
         TimeRow("Reminder time", "When the daily reminder arrives", st.hour, st.minute) { h, m ->
             applyNotif(st.copy(hour = h, minute = m), false)
         }
-        NotifRow("Smart daily check-in", "Skip the reminder if you already added something today", st.smart) { applyNotif(st.copy(smart = it), false) }
-        NotifRow("Upcoming bill reminders", "The day before a bill is due", st.bills) { applyNotif(st.copy(bills = it), it) }
-        NotifRow("Payment due notifications", "On the due day, and once if it is overdue", st.due) { applyNotif(st.copy(due = it), it) }
+        NotifRow("Smart check-in", "Skip the reminder if you already added something today", st.smart) { applyNotif(st.copy(smart = it), false) }
+        NotifRow("Bill reminders", "The day before a bill is due", st.bills) { applyNotif(st.copy(bills = it), it) }
+        NotifRow("Due alerts", "On the due day, and once if it is overdue", st.due) { applyNotif(st.copy(due = it), it) }
         TimeRow("Bill reminder time", "When bill notifications arrive", st.billHour, st.billMinute) { h, m ->
             applyNotif(st.copy(billHour = h, billMinute = m), false)
         }
-        NotifRow("Weekly financial review", "Every Sunday, opens Insights", st.weekly) { applyNotif(st.copy(weekly = it), it) }
+        NotifRow("Weekly recap", "Every Sunday, opens Insights", st.weekly) { applyNotif(st.copy(weekly = it), it) }
         TimeRow("Weekly review time", "When the Sunday review arrives", st.weeklyHour, st.weeklyMinute) { h, m ->
             applyNotif(st.copy(weeklyHour = h, weeklyMinute = m), false)
+        }
+    }
+}
+
+
+/** Vibration and sound when a transaction is saved. */
+@Composable
+fun FeedbackSettingsCard() {
+    val ctx = LocalContext.current
+    var vib by remember { mutableStateOf(Feedback.vibrationOn(ctx)) }
+    var snd by remember { mutableStateOf(Feedback.soundOn(ctx)) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(24.dp)
+            .padding(16.dp)
+    ) {
+        SectionTitle("Feel")
+        Spacer(Modifier.height(4.dp))
+        NotifRow("Vibration", "A short buzz when you save", vib) {
+            vib = it
+            Feedback.setVibration(ctx, it)
+        }
+        NotifRow("Sound", "A soft tone when you save", snd) {
+            snd = it
+            Feedback.setSound(ctx, it)
         }
     }
 }

@@ -115,7 +115,7 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LIcon(iconFor(catObj?.icon ?: "package"), Purple, 18.dp)
+                    LIcon(iconFor(catObj?.icon ?: "package"), catObj?.let { catColorIn(d, it) } ?: Purple, 18.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(category, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(6.dp))
@@ -190,9 +190,13 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = 14.dp, horizontal = 8.dp)
             ) {
-                Text("Choose a category", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
-                typeCats.forEach { c ->
-                    val col = catColor(c)
+                Text("Category", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+                val orderedCats = typeCats
+                    .filter { it.parent.isEmpty() || typeCats.none { p -> p.name == it.parent } }
+                    .flatMap { m -> listOf(m) + typeCats.filter { it.parent == m.name } }
+                orderedCats.forEach { c ->
+                    val isSub = c.parent.isNotEmpty() && typeCats.any { p -> p.name == c.parent }
+                    val col = catColorIn(d, c)
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -201,12 +205,12 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                                 manualCat = true
                                 catList = false
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(start = if (isSub) 36.dp else 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(if (isSub) 34.dp else 40.dp)
                                 .clip(SquircleShape)
                                 .background(lerp(col, Color.White, 0.5f)),
                             contentAlignment = Alignment.Center
@@ -695,7 +699,7 @@ fun SplitsBody(d: AppData, nav: Nav) {
                 .glass(28.dp)
                 .padding(18.dp)
         ) {
-            SectionTitle("Split groups")
+            SectionTitle("Groups")
             Spacer(Modifier.height(6.dp))
             if (groups.isEmpty()) {
                 Text("No splits yet. Tap New split to add one.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
@@ -723,7 +727,7 @@ fun SplitsBody(d: AppData, nav: Nav) {
                         Text(nm(e.paidBy) + " paid " + nm(to), color = pal.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(e.date)), color = pal.muted, fontSize = 11.sp)
                     }
-                    Text(fmt(e.amount), color = Green, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(fmt(e.amount), color = Green, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, fontFamily = Righteous)
                 }
             }
         }
@@ -810,7 +814,7 @@ fun FriendScreen(d: AppData, friendId: Long, nav: Nav) {
                 if (bal > 0.005) f.name + " owes you" else if (bal < -0.005) "You owe " + f.name else "All settled up",
                 color = pal.muted
             )
-            Text(fmt(Math.abs(bal)), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(fmt(Math.abs(bal)), color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Righteous)
         }
         Spacer(Modifier.height(14.dp))
         if (bal > 0.005 || bal < -0.005) {
@@ -892,7 +896,7 @@ fun SplitAddScreen(d: AppData, nav: Nav) {
     val amt = amount.toDoubleOrNull() ?: 0.0
     val each = if (members.isNotEmpty()) amt / members.size else 0.0
 
-    Page("Split a bill", onBack = nav.back, bottom = 40.dp) {
+    Page("New split", onBack = nav.back, bottom = 40.dp) {
         if (d.friends.isEmpty()) {
             Text("Add a friend first, then split bills with them.", color = pal.muted)
             Spacer(Modifier.height(14.dp))
@@ -1004,7 +1008,7 @@ fun CurrencyScreen(d: AppData, nav: Nav) {
                             .background(if (on) Purple.copy(alpha = 0.4f) else pal.chip),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(c.symbol.trim(), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        LIcon(currencyIconFor(c.code), pal.text, 20.dp)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -1025,7 +1029,7 @@ fun CurrencyScreen(d: AppData, nav: Nav) {
 fun TransferScreen(d: AppData, editing: Tx?, nav: Nav) {
     val pal = LocalPal.current
     if (d.accounts.size < 2) {
-        Page("Account transfer", onBack = nav.back, bottom = 40.dp) {
+        Page("Transfer", onBack = nav.back, bottom = 40.dp) {
             Text("You need at least two cards or banks to move money between them.", color = pal.muted)
             Spacer(Modifier.height(16.dp))
             GButton("Add a card or bank", Modifier.fillMaxWidth(), R.drawable.lucide_plus) { nav.openBank(null) }
@@ -1053,7 +1057,7 @@ fun TransferForm(d: AppData, editing: Tx?, nav: Nav) {
     val from = d.accounts.firstOrNull { it.id == fromId }
 
     Box(Modifier.fillMaxSize()) {
-        Page(if (editing == null) "Account transfer" else "Edit transfer", onBack = nav.back, bottom = if (keypadOpen) 380.dp else 40.dp) {
+        Page(if (editing == null) "Transfer" else "Edit transfer", onBack = nav.back, bottom = if (keypadOpen) 380.dp else 40.dp) {
         AmountDisplay(amount, keypadOpen) { keypadOpen = true }
         Spacer(Modifier.height(18.dp))
         Text("From", color = pal.muted, fontSize = 13.sp)

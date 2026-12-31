@@ -119,21 +119,78 @@ private fun ACard(content: @Composable () -> Unit) {
     }
 }
 
+/** A heading with a small icon tile and a short line under it. */
+@Composable
+private fun SectionHead(icon: Int, title: String, sub: String) {
+    val pal = LocalPal.current
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(SquircleShape)
+                .background(Purple.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            LIcon(icon, Purple, 20.dp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 20.sp, fontFamily = Playfair)
+            Text(sub, color = pal.muted, fontSize = 12.sp)
+        }
+    }
+}
+
+/** A small tile: a label, a number that always fits, and an optional note that can wrap. */
+@Composable
+private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, note: String = "") {
+    val pal = LocalPal.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(pal.chip)
+            .padding(12.dp)
+    ) {
+        Text(label, color = pal.muted, fontSize = 11.sp)
+        Spacer(Modifier.height(4.dp))
+        FitText(value, color = if (color == Color.Unspecified) pal.text else color, fontSize = 17, fontWeight = FontWeight.Bold, fontFamily = Righteous)
+        if (note.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            Text(note, color = pal.muted, fontSize = 11.sp)
+        }
+    }
+}
+
 @Composable
 private fun InfoRow(label: String, value: String, valueColor: Color = Color.Unspecified) {
     val pal = LocalPal.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
         Text(label, color = pal.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             value,
             color = if (valueColor == Color.Unspecified) pal.text else valueColor,
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1.4f, fill = false)
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
+    }
+}
+
+/** Two thin bars: this period and the one before, on the same scale. */
+@Composable
+private fun DualBars(now: Double, before: Double, color: Color) {
+    val pal = LocalPal.current
+    val mx = maxOf(now, before, 0.01)
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(pal.chip)) {
+            Box(Modifier.fillMaxWidth((now / mx).toFloat().coerceIn(0.02f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(color))
+        }
+        Spacer(Modifier.height(3.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(pal.chip)) {
+            Box(Modifier.fillMaxWidth((before / mx).toFloat().coerceIn(0.02f, 1f)).height(6.dp).clip(RoundedCornerShape(50)).background(pal.muted.copy(alpha = 0.5f)))
+        }
     }
 }
 
@@ -143,28 +200,33 @@ private fun CompareRow(title: String, now: Double, before: Double, upIsBad: Bool
     val change: Double? = if (before > 0.005) (now - before) / before * 100.0 else null
     val good = if (change == null) true else if (upIsBad) change <= 0 else change >= 0
     val col = if (change == null || Math.abs(change) < 0.5) pal.muted else if (good) Green else Red
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("before " + fmt(before), color = pal.muted, fontSize = 11.sp, maxLines = 1)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("before " + fmt(before), color = pal.muted, fontSize = 11.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(fmt(now), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, fontFamily = Righteous, softWrap = false)
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(col.copy(alpha = 0.16f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    if (change == null) "new" else (if (change > 0) "+" else "") + "%.0f".format(change) + "%",
+                    color = col,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
-        Text(fmt(now), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(50))
-                .background(col.copy(alpha = 0.16f))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-        ) {
-            Text(
-                if (change == null) "new" else (if (change > 0) "+" else "") + "%.0f".format(change) + "%",
-                color = col,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Spacer(Modifier.height(6.dp))
+        DualBars(now, before, if (upIsBad) Red else Green)
     }
 }
 
@@ -203,11 +265,18 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
     val end = minOf(r.to, now)
     val days = maxOf(1L, (end - r.from + DAY_MS - 1) / DAY_MS).toInt()
     val months = maxOf(1.0, days / 30.0)
-    val expCats = byCategory(cur, "expense")
-    val incCats = byCategory(cur, "income")
+    // main categories: small ones are added into the category they sit under
+    val expCats = cur.filter { it.type == "expense" }
+        .groupBy { majorName(d, it.category, "expense") }
+        .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
+        .sortedByDescending { it.second }
+    val incCats = cur.filter { it.type == "income" }
+        .groupBy { majorName(d, it.category, "income") }
+        .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
+        .sortedByDescending { it.second }
 
-    Page("Analysis", onBack = onBack) {
-        // ---- date filters ----
+    Page("Deep dive", onBack = onBack) {
+        // ---------------- date range ----------------
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             rangeLabels.forEach { l -> Chip(l, l == label) { label = l; shown = 20 } }
         }
@@ -220,128 +289,256 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
             Spacer(Modifier.height(10.dp))
         }
         Text(df.format(Date(r.from)) + " to " + df.format(Date(r.to - 1)), color = pal.muted, fontSize = 12.sp)
+        Spacer(Modifier.height(20.dp))
+
+        // ---------------- snapshot ----------------
+        SectionHead(R.drawable.lucide_wallet, "Snapshot", "Money in and money out")
+        ACard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Net cash flow", color = pal.muted, fontSize = 12.sp)
+                    FitText(
+                        (if (net > 0) "+" else "") + fmt(net),
+                        color = if (net >= 0) Green else Red,
+                        fontSize = 32,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = Righteous
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background((if (net >= 0) Green else Red).copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(if (net >= 0) "Positive" else "Negative", color = if (net >= 0) Green else Red, fontWeight = FontWeight.Bold, fontSize = 12.sp, softWrap = false)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat("Income", fmt(inc), Modifier.weight(1f), Green)
+                MiniStat("Expense", fmt(exp), Modifier.weight(1f), Red)
+                MiniStat("Transfers", fmt(trf), Modifier.weight(1f), Purple)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat("Saved", if (inc > 0) "%.0f".format((net / inc) * 100.0) + "%" else "-", Modifier.weight(1f))
+                MiniStat("Entries", cur.size.toString(), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Transfers move money between your accounts, so they are never counted as income or expense.",
+                color = pal.muted,
+                fontSize = 11.sp
+            )
+        }
         Spacer(Modifier.height(14.dp))
-
-        // ---- overview ----
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Income", fmt(inc), Modifier.weight(1f), Green)
-            StatTile("Expense", fmt(exp), Modifier.weight(1f), Red)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Transfers", fmt(trf), Modifier.weight(1f), Purple)
-            StatTile("Net cash flow", (if (net > 0) "+" else "") + fmt(net), Modifier.weight(1f), if (net >= 0) Green else Red)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Savings rate", if (inc > 0) "%.0f".format((net / inc) * 100.0) + "%" else "-", Modifier.weight(1f))
-            StatTile("Transactions", cur.size.toString(), Modifier.weight(1f))
-        }
-        Text(
-            "Transfers move money between your accounts and are never counted as income or expense.",
-            color = pal.muted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-        Spacer(Modifier.height(16.dp))
-
-        // ---- highlights ----
         ACard {
-            SectionTitle("Highlights")
-            Spacer(Modifier.height(4.dp))
-            val bigExp = cur.filter { it.type == "expense" }.maxByOrNull { it.amount }
-            val bigInc = cur.filter { it.type == "income" }.maxByOrNull { it.amount }
-            InfoRow("Average daily spending", fmt(exp / days))
-            InfoRow("Average monthly spending", fmt(exp / months))
-            InfoRow("Average daily income", fmt(inc / days))
-            InfoRow("Highest single expense", if (bigExp != null) fmt(bigExp.amount) + " (" + (if (bigExp.note.isBlank()) bigExp.category else bigExp.note) + ")" else "-")
-            InfoRow("Highest single income", if (bigInc != null) fmt(bigInc.amount) + " (" + (if (bigInc.note.isBlank()) bigInc.category else bigInc.note) + ")" else "-")
-            InfoRow("Highest spending category", expCats.firstOrNull()?.let { it.first + " " + fmt(it.second) } ?: "-")
-            InfoRow("Lowest spending category", if (expCats.size > 1) expCats.last().let { it.first + " " + fmt(it.second) } else "-")
-            InfoRow("Top income source", incCats.firstOrNull()?.let { it.first + " " + fmt(it.second) } ?: "-")
+            Text("6 months", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LegendDot(Green, "Income", "")
+                LegendDot(Red, "Expense", "")
+            }
+            Spacer(Modifier.height(10.dp))
+            val labels = ArrayList<String>()
+            val incs = ArrayList<Double>()
+            val exps = ArrayList<Double>()
+            for (o in -5..0) {
+                val mb = monthBounds(o)
+                labels.add(SimpleDateFormat("MMM", Locale.getDefault()).format(Date(mb.first)))
+                incs.add(sumTx(d.txs, "income", mb.first, mb.second))
+                exps.add(sumTx(d.txs, "expense", mb.first, mb.second))
+            }
+            FlowBars(labels, incs, exps)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // ---- comparisons ----
+        // ---------------- where it went ----------------
+        SectionHead(R.drawable.lucide_chart_pie, "Where it went", "Spending by main category")
         ACard {
-            SectionTitle("Comparisons")
-            Spacer(Modifier.height(2.dp))
-            Text("This range against the period just before it", color = pal.muted, fontSize = 12.sp)
+            if (expCats.isEmpty()) {
+                Text("No expenses in this range.", color = pal.muted)
+            } else {
+                val top = expCats.take(5)
+                val rest = expCats.drop(5).sumOf { it.second }
+                val slices = if (rest > 0) top + Pair("Others", rest) else top
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Donut(slices, fmt(exp), "spent", Modifier.size(190.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                slices.forEachIndexed { i, p ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(chartColors[i % chartColors.size]))
+                        Spacer(Modifier.width(10.dp))
+                        Text(p.first, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Text("%.0f".format(p.second / exp * 100.0) + "%", color = pal.muted, fontSize = 12.sp, softWrap = false)
+                        Spacer(Modifier.width(10.dp))
+                        Text(fmt(p.second), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = Righteous, softWrap = false)
+                    }
+                }
+            }
+        }
+        if (incCats.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            ACard {
+                Text("Income sources", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                val mx = maxOf(incCats.first().second, 1.0)
+                incCats.take(6).forEachIndexed { i, p ->
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.first, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text(fmt(p.second), color = Green, fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = Righteous, softWrap = false)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        ProgressBar((p.second / mx).toFloat(), Green, height = 8.dp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+
+        // ---------------- highlights ----------------
+        SectionHead(R.drawable.lucide_star, "Highlights", "The numbers that stand out")
+        val bigExp = cur.filter { it.type == "expense" }.maxByOrNull { it.amount }
+        val bigInc = cur.filter { it.type == "income" }.maxByOrNull { it.amount }
+        ACard {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat(
+                    "Biggest spend",
+                    if (bigExp != null) fmt(bigExp.amount) else "-",
+                    Modifier.weight(1f),
+                    note = if (bigExp != null) (if (bigExp.note.isBlank()) bigExp.category else bigExp.note) else ""
+                )
+                MiniStat(
+                    "Biggest income",
+                    if (bigInc != null) fmt(bigInc.amount) else "-",
+                    Modifier.weight(1f),
+                    color = Green,
+                    note = if (bigInc != null) (if (bigInc.note.isBlank()) bigInc.category else bigInc.note) else ""
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat("Spend per day", fmt(exp / days), Modifier.weight(1f))
+                MiniStat("Spend per month", fmt(exp / months), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat("Top category", expCats.firstOrNull()?.first ?: "-", Modifier.weight(1f), note = expCats.firstOrNull()?.let { fmt(it.second) } ?: "")
+                MiniStat("Smallest category", if (expCats.size > 1) expCats.last().first else "-", Modifier.weight(1f), note = if (expCats.size > 1) fmt(expCats.last().second) else "")
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat("Top income", incCats.firstOrNull()?.first ?: "-", Modifier.weight(1f), Green, note = incCats.firstOrNull()?.let { fmt(it.second) } ?: "")
+                MiniStat("Income per day", fmt(inc / days), Modifier.weight(1f), Green)
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+
+        // ---------------- compare ----------------
+        SectionHead(R.drawable.lucide_trending_up, "Compare", "This against before")
+        ACard {
+            Text("Whole range, against the same length just before", color = pal.muted, fontSize = 12.sp)
             CompareRow("Income", inc, totalOf(pre, "income"), false)
             CompareRow("Expense", exp, totalOf(pre, "expense"), true)
             CompareRow("Net cash flow", net, totalOf(pre, "income") - totalOf(pre, "expense"), false)
-            val m0 = monthBounds(0)
-            val m1 = monthBounds(-1)
-            val w0 = weekStartMon(dayStart(now))
-            val t0 = dayStart(now)
-            Spacer(Modifier.height(10.dp))
-            Text("This month vs last month", color = pal.muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        val m0 = monthBounds(0)
+        val m1 = monthBounds(-1)
+        val t0 = dayStart(now)
+        val w0 = weekStartMon(t0)
+        ACard {
+            Text("This month and last month", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             CompareRow("Expense", sumTx(d.txs, "expense", m0.first, m0.second), sumTx(d.txs, "expense", m1.first, m1.second), true)
             CompareRow("Income", sumTx(d.txs, "income", m0.first, m0.second), sumTx(d.txs, "income", m1.first, m1.second), false)
             Spacer(Modifier.height(10.dp))
-            Text("This week vs last week", color = pal.muted, fontSize = 12.sp)
+            Text("This week and last week", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             CompareRow("Expense", sumTx(d.txs, "expense", w0, w0 + 7 * DAY_MS), sumTx(d.txs, "expense", w0 - 7 * DAY_MS, w0), true)
             CompareRow("Income", sumTx(d.txs, "income", w0, w0 + 7 * DAY_MS), sumTx(d.txs, "income", w0 - 7 * DAY_MS, w0), false)
             Spacer(Modifier.height(10.dp))
-            Text("Today against your daily average (last 30 days)", color = pal.muted, fontSize = 12.sp)
+            Text("Today and your daily average", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             CompareRow("Spending today", sumTx(d.txs, "expense", t0, t0 + DAY_MS), sumTx(d.txs, "expense", t0 - 30 * DAY_MS, t0) / 30.0, true)
-            val monthCats = byCategory(d.txs.filter { it.date >= m0.first && it.date < m0.second }, "expense").take(6)
-            if (monthCats.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text("Category by category, this month vs last month", color = pal.muted, fontSize = 12.sp)
+        }
+        val monthCats = d.txs.filter { it.type == "expense" && it.date >= m0.first && it.date < m0.second }
+            .groupBy { majorName(d, it.category, "expense") }
+            .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
+            .sortedByDescending { it.second }
+            .take(6)
+        if (monthCats.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            ACard {
+                Text("Category by category", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("This month against last month", color = pal.muted, fontSize = 12.sp)
                 monthCats.forEach { p ->
-                    val before = sumTx(d.txs.filter { it.category == p.first }, "expense", m1.first, m1.second)
+                    val before = d.txs.filter { it.type == "expense" && majorName(d, it.category, "expense") == p.first && it.date >= m1.first && it.date < m1.second }.sumOf { it.amount }
                     CompareRow(p.first, p.second, before, true)
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // ---- cash flow ----
+        // ---------------- cash flow ----------------
+        SectionHead(R.drawable.lucide_trending_down, "Cash flow", "What is left after spending")
         ACard {
-            SectionTitle("Cash flow")
-            Spacer(Modifier.height(4.dp))
-            val t0 = dayStart(now)
-            val w0 = weekStartMon(t0)
-            val m0 = monthBounds(0)
-            fun netOf(a: Long, b: Long): Double = sumTx(d.txs, "income", a, b) - sumTx(d.txs, "expense", a, b)
+            fun netOf(x: Long, y: Long): Double = sumTx(d.txs, "income", x, y) - sumTx(d.txs, "expense", x, y)
+            val nToday = netOf(t0, t0 + DAY_MS)
+            val nWeek = netOf(w0, w0 + 7 * DAY_MS)
+            val nMonth = netOf(m0.first, m0.second)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniStat("Today", fmt(nToday), Modifier.weight(1f), if (nToday >= 0) Green else Red)
+                MiniStat("This week", fmt(nWeek), Modifier.weight(1f), if (nWeek >= 0) Green else Red)
+                MiniStat("This month", fmt(nMonth), Modifier.weight(1f), if (nMonth >= 0) Green else Red)
+            }
+            Spacer(Modifier.height(10.dp))
             InfoRow("Money in", fmt(inc), Green)
             InfoRow("Money out", fmt(exp), Red)
-            InfoRow("Today", fmt(netOf(t0, t0 + DAY_MS)))
-            InfoRow("This week", fmt(netOf(w0, w0 + 7 * DAY_MS)))
-            InfoRow("This month", fmt(netOf(m0.first, m0.second)))
             InfoRow("Average per day", fmt(net / days))
-            InfoRow("Status", if (net >= 0) "Positive" else "Negative", if (net >= 0) Green else Red)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // ---- transfers ----
+        // ---------------- transfers ----------------
         val trfList = cur.filter { it.type == "transfer" }
+        SectionHead(R.drawable.lucide_arrow_left_right, "Transfers", "Money moved between accounts")
         ACard {
-            SectionTitle("Transfers")
-            Spacer(Modifier.height(4.dp))
             if (trfList.isEmpty()) {
                 Text("No transfers in this range.", color = pal.muted)
             } else {
-                InfoRow("Total transferred", fmt(trf), Purple)
-                InfoRow("Number of transfers", trfList.size.toString())
-                InfoRow("Average transfer", fmt(trf / trfList.size))
-                Spacer(Modifier.height(8.dp))
-                Text("By type", color = pal.muted, fontSize = 12.sp)
-                trfList.groupBy { accGroup(acc(it.accountId)) + " to " + accGroup(acc(it.toAccountId)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniStat("Moved", fmt(trf), Modifier.weight(1f), Purple)
+                    MiniStat("Transfers", trfList.size.toString(), Modifier.weight(1f))
+                    MiniStat("Average", fmt(trf / trfList.size), Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("By type", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                val types = trfList.groupBy { accGroup(acc(it.accountId)) + " to " + accGroup(acc(it.toAccountId)) }
                     .map { Triple(it.key, it.value.size, it.value.sumOf { t -> t.amount }) }
                     .sortedByDescending { it.third }
-                    .forEach { InfoRow(it.first + " (" + it.second + ")", fmt(it.third)) }
-                Spacer(Modifier.height(8.dp))
-                Text("Most used accounts", color = pal.muted, fontSize = 12.sp)
+                val tmx = maxOf(types.first().third, 1.0)
+                types.forEach { p ->
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.first + "  (" + p.second + ")", color = pal.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(fmt(p.third), color = Purple, fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = Righteous, softWrap = false)
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        ProgressBar((p.third / tmx).toFloat(), Purple, height = 8.dp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Most used accounts", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 val used = HashMap<Long, Int>()
                 trfList.forEach { t ->
                     used[t.accountId] = (used[t.accountId] ?: 0) + 1
                     used[t.toAccountId] = (used[t.toAccountId] ?: 0) + 1
                 }
                 used.entries.sortedByDescending { it.value }.take(3).forEach { InfoRow(accName(it.key), it.value.toString() + " transfers") }
-                Spacer(Modifier.height(8.dp))
-                Text("Account to account", color = pal.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("Account to account", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 trfList.groupBy { Pair(it.accountId, it.toAccountId) }
                     .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
                     .sortedByDescending { it.second }
@@ -349,21 +546,20 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
                     .forEach { InfoRow(accName(it.first.first) + " to " + accName(it.first.second), fmt(it.second)) }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // ---- smart insights, only from real numbers ----
+        // ---------------- smart tips, only from real numbers ----------------
         val notes = ArrayList<String>()
         if (expCats.isNotEmpty() && exp > 0) {
             val top = expCats.first()
-            notes.add(top.first + " is your biggest spending: " + "%.0f".format(top.second / exp * 100.0) + "% of your expenses in this range.")
-            val monthly = top.second / months
-            notes.add("If you spent 10% less on " + top.first + ", you would keep about " + fmtPlain(d, monthly * 0.1) + " a month.")
+            notes.add(top.first + " takes " + "%.0f".format(top.second / exp * 100.0) + "% of your spending in this range.")
+            notes.add("Spend 10% less on " + top.first + " and you keep about " + fmtPlain(d, top.second / months * 0.1) + " a month.")
         }
         val preExp = totalOf(pre, "expense")
         if (preExp > 0 && exp > 0) {
             val ch = (exp - preExp) / preExp * 100.0
-            if (ch >= 15) notes.add("Spending is up " + "%.0f".format(ch) + "% compared with the period before.")
-            if (ch <= -15) notes.add("Spending is down " + "%.0f".format(-ch) + "% compared with the period before. Nice.")
+            if (ch >= 15) notes.add("Spending is up " + "%.0f".format(ch) + "% compared with just before.")
+            if (ch <= -15) notes.add("Spending is down " + "%.0f".format(-ch) + "% compared with just before. Nice.")
         }
         if (exp > inc && exp > 0) notes.add("You spent more than you earned in this range.")
         val hist = d.txs.filter { it.type == "expense" && it.date >= now - 90 * DAY_MS }
@@ -374,7 +570,7 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
                 .sortedByDescending { it.amount }
                 .take(3)
                 .forEach { t ->
-                    notes.add("Unusual spending: " + (if (t.note.isBlank()) t.category else t.note) + " " + fmtPlain(d, t.amount) + " on " + dShort.format(Date(t.date)) + " (a typical expense is about " + fmtPlain(d, mean) + ").")
+                    notes.add("Unusual: " + (if (t.note.isBlank()) t.category else t.note) + " " + fmtPlain(d, t.amount) + " on " + dShort.format(Date(t.date)) + ". A normal expense is about " + fmtPlain(d, mean) + ".")
                 }
         }
         val rec = d.txs.filter { it.type == "expense" && it.date >= now - 200 * DAY_MS }
@@ -391,35 +587,37 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
             }
         rec.entries.take(3).forEach { e ->
             val avg = e.value.sumOf { it.amount } / e.value.size
-            notes.add(e.key.replaceFirstChar { it.uppercase() } + " looks like a recurring expense of about " + fmtPlain(d, avg) + ".")
+            notes.add(e.key.replaceFirstChar { it.uppercase() } + " repeats every month, about " + fmtPlain(d, avg) + ".")
         }
         val mb = monthBounds(0)
         d.categories.filter { it.type == "expense" && it.budget > 0 }.forEach { c ->
-            val spent = sumTx(d.txs.filter { it.category == c.name }, "expense", mb.first, mb.second)
-            if (spent > c.budget) notes.add(c.name + " is over budget this month: " + fmtPlain(d, spent) + " of " + fmtPlain(d, c.budget) + ".")
-            else if (spent >= c.budget * 0.8) notes.add(c.name + " has used " + "%.0f".format(spent / c.budget * 100.0) + "% of its budget this month.")
+            val spent = sumTx(d.txs.filter { it.category in familyNames(d, c) }, "expense", mb.first, mb.second)
+            if (spent > c.budget) notes.add(c.name + " is over budget: " + fmtPlain(d, spent) + " of " + fmtPlain(d, c.budget) + ".")
+            else if (spent >= c.budget * 0.8) notes.add(c.name + " has used " + "%.0f".format(spent / c.budget * 100.0) + "% of its budget.")
         }
+        SectionHead(R.drawable.lucide_lightbulb, "Smart tips", "From your own numbers")
         ACard {
-            SectionTitle("Smart insights")
-            Spacer(Modifier.height(6.dp))
-            if (notes.isEmpty()) Text("Add more transactions to see insights from your own spending.", color = pal.muted, fontSize = 13.sp)
-            notes.forEach { n ->
-                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+            if (notes.isEmpty()) Text("Add a few more transactions and tips will show up here.", color = pal.muted, fontSize = 13.sp)
+            notes.forEachIndexed { i, n ->
+                if (i > 0) Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.Top) {
                     Box(
                         Modifier
-                            .padding(top = 6.dp)
-                            .size(8.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(Purple)
-                    )
+                            .size(30.dp)
+                            .clip(SquircleShape)
+                            .background(Amber.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LIcon(R.drawable.lucide_lightbulb, Amber, 16.dp)
+                    }
                     Spacer(Modifier.width(10.dp))
-                    Text(n, color = pal.text, fontSize = 14.sp)
+                    Text(n, color = pal.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // ---- history: search, filters, sort ----
+        // ---------------- history: search, filters, sort ----------------
         val typeName = listOf("all", "expense", "income", "transfer")[typeSel]
         val typed = cur.filter { typeSel == 0 || it.type == typeName }
         var list = typed
@@ -438,13 +636,12 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
             2 -> list.sortedByDescending { it.amount }
             else -> list.sortedBy { it.amount }
         }
+        SectionHead(R.drawable.lucide_receipt, "History", "Search, filter and sort")
         ACard {
-            SectionTitle("History")
-            Spacer(Modifier.height(8.dp))
             Segmented(listOf("All", "Expense", "Income", "Transfer"), typeSel) { typeSel = it; catFilter = ""; shown = 20 }
-            Spacer(Modifier.height(10.dp))
-            GField(query, { query = it; shown = 20 }, "Search transactions", fontSize = 14)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            GField(query, { query = it; shown = 20 }, "Search", fontSize = 14)
+            Spacer(Modifier.height(12.dp))
             val cats = typed.map { it.category }.distinct().sorted().take(14)
             if (cats.isNotEmpty()) {
                 Text("Category", color = pal.muted, fontSize = 12.sp)
@@ -453,7 +650,7 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
                     Chip("All", catFilter.isEmpty()) { catFilter = "" }
                     cats.forEach { c -> Chip(c, catFilter == c) { catFilter = c; shown = 20 } }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
             }
             Text("Account", color = pal.muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
@@ -461,13 +658,13 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
                 Chip("All", accFilter == 0L) { accFilter = 0L }
                 d.accounts.forEach { a -> Chip(a.name, accFilter == a.id) { accFilter = a.id; shown = 20 } }
             }
-            Spacer(Modifier.height(10.dp))
-            Text("Sort by", color = pal.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("Sort", color = pal.muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Newest", "Oldest", "Highest", "Lowest").forEachIndexed { i, l -> Chip(l, sort == i) { sort = i } }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Text(list.size.toString() + " transactions", color = pal.muted, fontSize = 12.sp)
             if (list.isEmpty()) Text("Nothing matches these filters.", color = pal.muted, modifier = Modifier.padding(vertical = 10.dp))
             list.take(shown).forEach { t -> TxRow(d, t, colorAmounts = true) { nav.openTx(t.type, t) } }
@@ -476,18 +673,17 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
                 Text("Show more", color = Purple, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRipple { shown += 20 })
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // ---- reports and export ----
+        // ---------------- reports ----------------
+        SectionHead(R.drawable.lucide_square_pen, "Reports", "Share or save your numbers")
         ACard {
-            SectionTitle("Reports and export")
-            Spacer(Modifier.height(4.dp))
-            Text("Uses the date range above.", color = pal.muted, fontSize = 12.sp)
+            Text("Uses the date range at the top.", color = pal.muted, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 reportNames.forEachIndexed { i, n -> Chip(n, reportKind == i) { reportKind = i } }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             GButton("Share summary", Modifier.fillMaxWidth(), R.drawable.lucide_check) {
                 try {
                     val lines = reportLines(d, r, reportKind)
@@ -498,7 +694,7 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GButton("Export CSV", Modifier.weight(1f), filled = false) {
+                GButton("CSV", Modifier.weight(1f), filled = false) {
                     try {
                         val f = exportFile(ctx, "DrWallet_" + reportNames[reportKind] + ".csv")
                         f.writeText(reportCsv(d, r, reportKind))
@@ -507,7 +703,7 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
                         toastErr("Could not create the file")
                     }
                 }
-                GButton("Export PDF", Modifier.weight(1f), filled = false) {
+                GButton("PDF", Modifier.weight(1f), filled = false) {
                     try {
                         val f = exportFile(ctx, "DrWallet_" + reportNames[reportKind] + ".pdf")
                         writePdf(f, "Dr. Wallet - " + reportNames[reportKind], reportLines(d, r, reportKind))
