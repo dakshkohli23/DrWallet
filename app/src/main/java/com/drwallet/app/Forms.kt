@@ -108,8 +108,8 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
-                        .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(50))
+                        .weight(1f)
+                        .clip(RoundedCornerShape(24.dp))
                         .background(pal.chip)
                         .noRipple { catList = true }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -117,11 +117,11 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                 ) {
                     LIcon(iconFor(catObj?.icon ?: "package"), catObj?.let { catColorIn(d, it) } ?: Purple, 18.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(category, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(category, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(6.dp))
                     LIcon(R.drawable.lucide_chevron_down, pal.muted, 16.dp)
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(10.dp))
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
@@ -218,7 +218,7 @@ fun TxScreen(d: AppData, type: String, editing: Tx?, nav: Nav, initialAttach: St
                             LIcon(iconFor(c.icon), col, 20.dp)
                         }
                         Spacer(Modifier.width(12.dp))
-                        Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.name, color = pal.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         if (c.name == category) LIcon(R.drawable.lucide_check, Purple, 20.dp)
                     }
                 }

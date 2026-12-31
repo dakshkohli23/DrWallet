@@ -143,7 +143,7 @@ private fun SectionHead(icon: Int, title: String, sub: String) {
 
 /** A small tile: a label, a number that always fits, and an optional note that can wrap. */
 @Composable
-private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, note: String = "") {
+private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, note: String = "", threeLines: Boolean = false) {
     val pal = LocalPal.current
     Column(
         modifier
@@ -154,7 +154,10 @@ private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier
         Text(label, color = pal.muted, fontSize = 11.sp)
         Spacer(Modifier.height(4.dp))
         FitText(value, color = if (color == Color.Unspecified) pal.text else color, fontSize = 17, fontWeight = FontWeight.Bold, fontFamily = Righteous)
-        if (note.isNotEmpty()) {
+        if (threeLines) {
+            Spacer(Modifier.height(2.dp))
+            Text(if (note.isEmpty()) " " else note, color = pal.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else if (note.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
             Text(note, color = pal.muted, fontSize = 11.sp)
         }
@@ -230,6 +233,106 @@ private fun CompareRow(title: String, now: Double, before: Double, upIsBad: Bool
     }
 }
 
+private class CRow(val label: String, val now: Double, val before: Double, val upIsBad: Boolean)
+
+/** One compact comparison line: name, now, before and the change. */
+@Composable
+private fun CompareLine(r: CRow) {
+    val pal = LocalPal.current
+    val change: Double? = if (r.before > 0.005) (r.now - r.before) / r.before * 100.0 else null
+    val good = if (change == null) true else if (r.upIsBad) change <= 0 else change >= 0
+    val col = if (change == null || Math.abs(change) < 0.5) pal.muted else if (good) Green else Red
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(r.label, color = pal.text, fontSize = 13.sp, modifier = Modifier.weight(1.2f))
+        FitText(fmt(r.now), color = pal.text, fontSize = 12, fontWeight = FontWeight.Bold, fontFamily = Righteous, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(6.dp))
+        FitText(fmt(r.before), color = pal.muted, fontSize = 12, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+        Box(Modifier.width(58.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(col.copy(alpha = 0.16f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    if (change == null) "new" else (if (change > 0) "+" else "") + "%.0f".format(change) + "%",
+                    color = col,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompareGroup(title: String, rows: List<CRow>) {
+    val pal = LocalPal.current
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Purple, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1.2f))
+            Text("Now", color = pal.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp))
+            Text("Before", color = pal.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(58.dp))
+        }
+        rows.forEach { CompareLine(it) }
+    }
+}
+
+/** A short, minimal transaction line: icon, name, category, account and date, then the amount. */
+@Composable
+fun CompactTxRow(d: AppData, t: Tx, onClick: () -> Unit) {
+    val pal = LocalPal.current
+    val isTransfer = t.type == "transfer"
+    val cat = if (isTransfer) null else d.categories.firstOrNull { it.name == t.category && it.type == t.type }
+    val col = if (cat != null) catColorIn(d, cat) else Purple
+    val kind = if (isTransfer) "Transfer" else t.category
+    val title = if (t.note.isBlank()) kind else t.note
+    val acc = d.accounts.firstOrNull { it.id == t.accountId }?.name ?: "-"
+    val where = if (isTransfer) acc + " to " + (d.accounts.firstOrNull { it.id == t.toAccountId }?.name ?: "-") else acc
+    val amountColor = if (t.type == "income") Green else if (isTransfer) Purple else Red
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .tap(onClick)
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(SquircleShape)
+                .background(lerp(col, Color.White, 0.5f)),
+            contentAlignment = Alignment.Center
+        ) {
+            LIcon(if (isTransfer) R.drawable.lucide_arrow_left_right else txIcon(d, t), col, 18.dp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                kind + "  •  " + where + "  •  " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(t.date)),
+                color = pal.muted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            (if (t.type == "income") "+" else if (t.type == "expense") "-" else "") + fmt(t.amount),
+            color = amountColor,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            fontFamily = Righteous,
+            softWrap = false
+        )
+    }
+}
+
 // =====================================================
 // The analysis screen
 // =====================================================
@@ -245,7 +348,8 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
     var catFilter by remember { mutableStateOf("") }
     var accFilter by remember { mutableStateOf(0L) }
     var sort by remember { mutableStateOf(0) }
-    var shown by remember { mutableStateOf(20) }
+    var shown by remember { mutableStateOf(8) }
+    var showFilters by remember { mutableStateOf(false) }
     var reportKind by remember { mutableStateOf(0) }
 
     val now = System.currentTimeMillis()
@@ -278,7 +382,7 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
     Page("Deep dive", onBack = onBack) {
         // ---------------- date range ----------------
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            rangeLabels.forEach { l -> Chip(l, l == label) { label = l; shown = 20 } }
+            rangeLabels.forEach { l -> Chip(l, l == label) { label = l; shown = 8 } }
         }
         Spacer(Modifier.height(10.dp))
         if (label == "Custom") {
@@ -407,77 +511,69 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
         val bigInc = cur.filter { it.type == "income" }.maxByOrNull { it.amount }
         ACard {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStat(
-                    "Biggest spend",
-                    if (bigExp != null) fmt(bigExp.amount) else "-",
-                    Modifier.weight(1f),
-                    note = if (bigExp != null) (if (bigExp.note.isBlank()) bigExp.category else bigExp.note) else ""
-                )
-                MiniStat(
-                    "Biggest income",
-                    if (bigInc != null) fmt(bigInc.amount) else "-",
-                    Modifier.weight(1f),
-                    color = Green,
-                    note = if (bigInc != null) (if (bigInc.note.isBlank()) bigInc.category else bigInc.note) else ""
-                )
+                MiniStat("Biggest spend", if (bigExp != null) fmt(bigExp.amount) else "-", Modifier.weight(1f), Red,
+                    if (bigExp != null) (if (bigExp.note.isBlank()) bigExp.category else bigExp.note) else "none yet", true)
+                MiniStat("Biggest income", if (bigInc != null) fmt(bigInc.amount) else "-", Modifier.weight(1f), Green,
+                    if (bigInc != null) (if (bigInc.note.isBlank()) bigInc.category else bigInc.note) else "none yet", true)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStat("Spend per day", fmt(exp / days), Modifier.weight(1f))
-                MiniStat("Spend per month", fmt(exp / months), Modifier.weight(1f))
+                MiniStat("Spend per day", fmt(exp / days), Modifier.weight(1f), Color.Unspecified, "average", true)
+                MiniStat("Spend per month", fmt(exp / months), Modifier.weight(1f), Color.Unspecified, "average", true)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStat("Top category", expCats.firstOrNull()?.first ?: "-", Modifier.weight(1f), note = expCats.firstOrNull()?.let { fmt(it.second) } ?: "")
-                MiniStat("Smallest category", if (expCats.size > 1) expCats.last().first else "-", Modifier.weight(1f), note = if (expCats.size > 1) fmt(expCats.last().second) else "")
+                MiniStat("Top category", expCats.firstOrNull()?.let { fmt(it.second) } ?: "-", Modifier.weight(1f), Color.Unspecified,
+                    expCats.firstOrNull()?.first ?: "none yet", true)
+                MiniStat("Smallest category", if (expCats.size > 1) fmt(expCats.last().second) else "-", Modifier.weight(1f), Color.Unspecified,
+                    if (expCats.size > 1) expCats.last().first else "none yet", true)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStat("Top income", incCats.firstOrNull()?.first ?: "-", Modifier.weight(1f), Green, note = incCats.firstOrNull()?.let { fmt(it.second) } ?: "")
-                MiniStat("Income per day", fmt(inc / days), Modifier.weight(1f), Green)
+                MiniStat("Top income", incCats.firstOrNull()?.let { fmt(it.second) } ?: "-", Modifier.weight(1f), Green,
+                    incCats.firstOrNull()?.first ?: "none yet", true)
+                MiniStat("Income per day", fmt(inc / days), Modifier.weight(1f), Green, "average", true)
             }
         }
         Spacer(Modifier.height(26.dp))
 
         // ---------------- compare ----------------
-        SectionHead(R.drawable.lucide_trending_up, "Compare", "This against before")
-        ACard {
-            Text("Whole range, against the same length just before", color = pal.muted, fontSize = 12.sp)
-            CompareRow("Income", inc, totalOf(pre, "income"), false)
-            CompareRow("Expense", exp, totalOf(pre, "expense"), true)
-            CompareRow("Net cash flow", net, totalOf(pre, "income") - totalOf(pre, "expense"), false)
-        }
-        Spacer(Modifier.height(14.dp))
         val m0 = monthBounds(0)
         val m1 = monthBounds(-1)
         val t0 = dayStart(now)
         val w0 = weekStartMon(t0)
+        SectionHead(R.drawable.lucide_trending_up, "Compare", "Now against before")
         ACard {
-            Text("This month and last month", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            CompareRow("Expense", sumTx(d.txs, "expense", m0.first, m0.second), sumTx(d.txs, "expense", m1.first, m1.second), true)
-            CompareRow("Income", sumTx(d.txs, "income", m0.first, m0.second), sumTx(d.txs, "income", m1.first, m1.second), false)
-            Spacer(Modifier.height(10.dp))
-            Text("This week and last week", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            CompareRow("Expense", sumTx(d.txs, "expense", w0, w0 + 7 * DAY_MS), sumTx(d.txs, "expense", w0 - 7 * DAY_MS, w0), true)
-            CompareRow("Income", sumTx(d.txs, "income", w0, w0 + 7 * DAY_MS), sumTx(d.txs, "income", w0 - 7 * DAY_MS, w0), false)
-            Spacer(Modifier.height(10.dp))
-            Text("Today and your daily average", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            CompareRow("Spending today", sumTx(d.txs, "expense", t0, t0 + DAY_MS), sumTx(d.txs, "expense", t0 - 30 * DAY_MS, t0) / 30.0, true)
-        }
-        val monthCats = d.txs.filter { it.type == "expense" && it.date >= m0.first && it.date < m0.second }
-            .groupBy { majorName(d, it.category, "expense") }
-            .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
-            .sortedByDescending { it.second }
-            .take(6)
-        if (monthCats.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            ACard {
-                Text("Category by category", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("This month against last month", color = pal.muted, fontSize = 12.sp)
-                monthCats.forEach { p ->
-                    val before = d.txs.filter { it.type == "expense" && majorName(d, it.category, "expense") == p.first && it.date >= m1.first && it.date < m1.second }.sumOf { it.amount }
-                    CompareRow(p.first, p.second, before, true)
-                }
+            CompareGroup("This range", listOf(
+                CRow("Income", inc, totalOf(pre, "income"), false),
+                CRow("Expense", exp, totalOf(pre, "expense"), true),
+                CRow("Net", net, totalOf(pre, "income") - totalOf(pre, "expense"), false)
+            ))
+            CompareGroup("Month", listOf(
+                CRow("Expense", sumTx(d.txs, "expense", m0.first, m0.second), sumTx(d.txs, "expense", m1.first, m1.second), true),
+                CRow("Income", sumTx(d.txs, "income", m0.first, m0.second), sumTx(d.txs, "income", m1.first, m1.second), false)
+            ))
+            CompareGroup("Week", listOf(
+                CRow("Expense", sumTx(d.txs, "expense", w0, w0 + 7 * DAY_MS), sumTx(d.txs, "expense", w0 - 7 * DAY_MS, w0), true),
+                CRow("Income", sumTx(d.txs, "income", w0, w0 + 7 * DAY_MS), sumTx(d.txs, "income", w0 - 7 * DAY_MS, w0), false)
+            ))
+            CompareGroup("Today", listOf(
+                CRow("vs daily avg", sumTx(d.txs, "expense", t0, t0 + DAY_MS), sumTx(d.txs, "expense", t0 - 30 * DAY_MS, t0) / 30.0, true)
+            ))
+            val monthCats = d.txs.filter { it.type == "expense" && it.date >= m0.first && it.date < m0.second }
+                .groupBy { majorName(d, it.category, "expense") }
+                .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
+                .sortedByDescending { it.second }
+                .take(4)
+            if (monthCats.isNotEmpty()) {
+                CompareGroup("Top categories", monthCats.map { p ->
+                    CRow(
+                        p.first,
+                        p.second,
+                        d.txs.filter { it.type == "expense" && majorName(d, it.category, "expense") == p.first && it.date >= m1.first && it.date < m1.second }.sumOf { it.amount },
+                        true
+                    )
+                })
             }
         }
         Spacer(Modifier.height(26.dp))
@@ -636,41 +732,42 @@ fun AnalysisScreen(d: AppData, nav: Nav, onBack: () -> Unit) {
             2 -> list.sortedByDescending { it.amount }
             else -> list.sortedBy { it.amount }
         }
-        SectionHead(R.drawable.lucide_receipt, "History", "Search, filter and sort")
+        SectionHead(R.drawable.lucide_receipt, "History", "Every entry in this range")
         ACard {
-            Segmented(listOf("All", "Expense", "Income", "Transfer"), typeSel) { typeSel = it; catFilter = ""; shown = 20 }
-            Spacer(Modifier.height(12.dp))
-            GField(query, { query = it; shown = 20 }, "Search", fontSize = 14)
-            Spacer(Modifier.height(12.dp))
-            val cats = typed.map { it.category }.distinct().sorted().take(14)
-            if (cats.isNotEmpty()) {
-                Text("Category", color = pal.muted, fontSize = 12.sp)
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("All", catFilter.isEmpty()) { catFilter = "" }
-                    cats.forEach { c -> Chip(c, catFilter == c) { catFilter = c; shown = 20 } }
+            Segmented(listOf("All", "Expense", "Income", "Transfer"), typeSel) { typeSel = it; catFilter = ""; shown = 8 }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GField(query, { query = it; shown = 8 }, "Search", Modifier.weight(1f), fontSize = 13)
+                Spacer(Modifier.width(8.dp))
+                val active = catFilter.isNotEmpty() || accFilter != 0L || sort != 0
+                Chip(if (active) "Filters  •" else "Filters", showFilters) { showFilters = !showFilters }
+            }
+            if (showFilters) {
+                Spacer(Modifier.height(10.dp))
+                val cats = typed.map { it.category }.distinct().sorted().take(14)
+                if (cats.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip("All categories", catFilter.isEmpty()) { catFilter = "" }
+                        cats.forEach { c -> Chip(c, catFilter == c) { catFilter = c; shown = 8 } }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(12.dp))
-            }
-            Text("Account", color = pal.muted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("All", accFilter == 0L) { accFilter = 0L }
-                d.accounts.forEach { a -> Chip(a.name, accFilter == a.id) { accFilter = a.id; shown = 20 } }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("Sort", color = pal.muted, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Newest", "Oldest", "Highest", "Lowest").forEachIndexed { i, l -> Chip(l, sort == i) { sort = i } }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(list.size.toString() + " transactions", color = pal.muted, fontSize = 12.sp)
-            if (list.isEmpty()) Text("Nothing matches these filters.", color = pal.muted, modifier = Modifier.padding(vertical = 10.dp))
-            list.take(shown).forEach { t -> TxRow(d, t, colorAmounts = true) { nav.openTx(t.type, t) } }
-            if (list.size > shown) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("All accounts", accFilter == 0L) { accFilter = 0L }
+                    d.accounts.forEach { ac -> Chip(ac.name, accFilter == ac.id) { accFilter = ac.id; shown = 8 } }
+                }
                 Spacer(Modifier.height(8.dp))
-                Text("Show more", color = Purple, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRipple { shown += 20 })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Newest", "Oldest", "Highest", "Lowest").forEachIndexed { i, l -> Chip(l, sort == i) { sort = i } }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(list.size.toString() + (if (list.size == 1) " entry" else " entries"), color = pal.muted, fontSize = 12.sp)
+            if (list.isEmpty()) Text("Nothing matches.", color = pal.muted, modifier = Modifier.padding(vertical = 10.dp))
+            list.take(shown).forEach { t -> CompactTxRow(d, t) { nav.openTx(t.type, t) } }
+            if (list.size > shown) {
+                Spacer(Modifier.height(6.dp))
+                Text("Show more", color = Purple, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRipple { shown += 8 })
             }
         }
         Spacer(Modifier.height(26.dp))

@@ -289,8 +289,8 @@ fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
 // Building blocks
 // =====================================================
 @Composable
-fun LIcon(id: Int, tint: Color, size: Dp = 20.dp) {
-    Icon(painterResource(id), contentDescription = null, tint = tint, modifier = Modifier.size(size))
+fun LIcon(id: Int, tint: Color, size: Dp = 20.dp, modifier: Modifier = Modifier) {
+    Icon(painterResource(id), contentDescription = null, tint = tint, modifier = modifier.size(size))
 }
 
 @Composable

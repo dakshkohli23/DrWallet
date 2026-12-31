@@ -7,6 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +50,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -350,352 +355,362 @@ fun HomeScreen(d: AppData, nav: Nav) {
     val bills = d.bills.sortedBy { it.due }
     val shownBills = if (showAllBills) bills else bills.take(3)
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        HomeStage(
-            top = {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(start = 20.dp, end = 20.dp, top = 32.dp)
-                ) {
-                    // header: profile + greeting on the left, scan + bell on the right
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(52.dp)
-                                .tap { nav.openProfile() }
-                                .frost(26.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AvatarImage(d.prefs.avatar, 52.dp)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(greeting, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
-                            Text(d.prefs.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                        Row(
-                            Modifier
-                                .frost(20.dp)
-                                .padding(horizontal = 2.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+    val stripColor = if (pal.dark) Color(0xFF3B1470) else Color(0xFFA64BE6)
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
+            HomeStage(
+                top = {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(start = 20.dp, end = 20.dp, top = 32.dp)
+                    ) {
+                        // header: profile + greeting on the left, scan + bell on the right
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier
-                                    .size(34.dp)
-                                    .tap { showQuick = true },
+                                    .size(52.dp)
+                                    .tap { nav.openProfile() }
+                                    .frost(26.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                LIcon(R.drawable.lucide_square_pen, Color.White, 18.dp)
+                                AvatarImage(d.prefs.avatar, 52.dp)
                             }
-                            Box(
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(greeting, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                                Text(d.prefs.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Row(
                                 Modifier
-                                    .size(34.dp)
-                                    .tap { showNotes = true },
-                                contentAlignment = Alignment.Center
+                                    .frost(20.dp)
+                                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                LIcon(R.drawable.lucide_bell, Color.White, 18.dp)
-                                if (alerts.isNotEmpty()) {
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(top = 6.dp, end = 6.dp)
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(Red)
+                                Box(
+                                    Modifier
+                                        .size(34.dp)
+                                        .tap { showQuick = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LIcon(R.drawable.lucide_square_pen, Color.White, 18.dp)
+                                }
+                                Box(
+                                    Modifier
+                                        .size(34.dp)
+                                        .tap { showNotes = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LIcon(R.drawable.lucide_bell, Color.White, 18.dp)
+                                    if (alerts.isNotEmpty()) {
+                                        Box(
+                                            Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 6.dp, end = 6.dp)
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(Red)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(22.dp))
+                        BalanceHeader(total, hide, cur, { nav.commit(d.copy(prefs = d.prefs.copy(hideBalance = !hide))) }, { nav.openCurrency() })
+                        Spacer(Modifier.height(16.dp))
+                        IncomeExpenseTabs(tabSel, if (hide) DOTS else aIncome, if (hide) DOTS else aSpent) {
+                            tabSel = if (tabSel == it) -1 else it
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                },
+                body = {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, bottom = 130.dp)
+                    ) {
+                        // transactions: grouped by day, newest first
+                        Reveal(0) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .glass(28.dp)
+                                    .padding(18.dp)
+                            ) {
+                                SectionTitle("Transactions", "View All") { nav.openHistory() }
+                                Spacer(Modifier.height(2.dp))
+                                if (listTx.isEmpty()) {
+                                    Text(
+                                        "No transactions yet. Tap + to add your first one.",
+                                        color = pal.muted,
+                                        modifier = Modifier.padding(vertical = 12.dp)
+                                    )
+                                }
+                                TxGroups(d, listTx) { t -> nav.openTx(t.type, t) }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+
+                        // daily trend graph
+                        Reveal(1) { DailyTrendCard(d.txs) }
+                        Spacer(Modifier.height(16.dp))
+
+                        // upcoming bills
+                        Reveal(3) {
+                            val totalDue = bills.sumOf { it.amount }
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .glass(28.dp)
+                                    .padding(18.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    LIcon(R.drawable.lucide_calendar_clock, pal.text, 22.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Coming up", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text("Add bill", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.noRipple { nav.openBill(null) })
+                                }
+                                if (bills.isNotEmpty()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(fmt(totalDue) + " to pay", color = pal.muted, fontSize = 13.sp, maxLines = 1)
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                if (bills.isEmpty()) {
+                                    Text("Add rent, electricity, subscriptions and more to get reminders.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
+                                    Spacer(Modifier.height(6.dp))
+                                    GButton("Add a bill", Modifier.fillMaxWidth(), R.drawable.lucide_receipt, filled = false) { nav.openBill(null) }
+                                }
+                                shownBills.forEachIndexed { idx, bill ->
+                                    val daysTo = ((dayStart(bill.due) - dayStart(System.currentTimeMillis())) / DAY_MS).toInt()
+                                    val pillText = if (daysTo < 0) "Overdue" else if (daysTo == 0) "Today" else if (daysTo == 1) "Tomorrow" else "In " + daysTo + " days"
+                                    val dateText = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(bill.due))
+                                    val payNow = {
+                                        nav.commit(payBill(d, bill))
+                                        toastOk(bill.name + " paid and added to expenses")
+                                    }
+                                    if (idx == 0) {
+                                        val rowShape = RoundedCornerShape(22.dp)
+                                        Column(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .tap { nav.openBill(bill) }
+                                                .clip(rowShape)
+                                                .background(Purple.copy(alpha = if (pal.dark) 0.18f else 0.10f))
+                                                .border(1.dp, pal.edgeA, rowShape)
+                                                .padding(14.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                SlidePill(
+                                                    pillText,
+                                                    if (daysTo < 0) listOf(Red, Color(0xFF8E1B2A)) else listOf(Color(0xFF15112B), Purple, Color(0xFF15112B))
+                                                )
+                                                Spacer(Modifier.width(10.dp))
+                                                Text("Up next", color = pal.muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                                                Spacer(Modifier.weight(1f))
+                                                PayCircle { payNow() }
+                                            }
+                                            Spacer(Modifier.height(10.dp))
+                                            Row(verticalAlignment = Alignment.Bottom) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(bill.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text("Due " + dateText, color = pal.muted, fontSize = 12.sp, maxLines = 1)
+                                                }
+                                                Spacer(Modifier.width(10.dp))
+                                                Text(fmt(bill.amount), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false, fontFamily = Righteous)
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .tap { nav.openBill(bill) }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(bill.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(dateText, color = if (daysTo < 0) Red else pal.muted, fontSize = 12.sp, maxLines = 1)
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(fmt(bill.amount), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, fontFamily = Righteous)
+                                            Spacer(Modifier.width(12.dp))
+                                            PayCircle { payNow() }
+                                        }
+                                    }
+                                }
+                                if (bills.size > 3) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        if (showAllBills) "Show less" else "Show all " + bills.size,
+                                        color = Purple,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.noRipple { showAllBills = !showAllBills }
                                     )
                                 }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                    BalanceHeader(total, hide, cur, { nav.commit(d.copy(prefs = d.prefs.copy(hideBalance = !hide))) }, { nav.openCurrency() })
-                    Spacer(Modifier.height(16.dp))
-                    IncomeExpenseTabs(tabSel, if (hide) DOTS else aIncome, if (hide) DOTS else aSpent) {
-                        tabSel = if (tabSel == it) -1 else it
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-            },
-            body = {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 130.dp)
-                ) {
-                    // transactions: grouped by day, newest first
-                    Reveal(0) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .glass(28.dp)
-                                .padding(18.dp)
-                        ) {
-                            SectionTitle("Transactions", "View All") { nav.openHistory() }
-                            Spacer(Modifier.height(2.dp))
-                            if (listTx.isEmpty()) {
-                                Text(
-                                    "No transactions yet. Tap + to add your first one.",
-                                    color = pal.muted,
-                                    modifier = Modifier.padding(vertical = 12.dp)
-                                )
-                            }
-                            TxGroups(d, listTx) { t -> nav.openTx(t.type, t) }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(16.dp))
 
-                    // daily trend graph
-                    Reveal(1) { DailyTrendCard(d.txs) }
-                    Spacer(Modifier.height(16.dp))
+                        // contacts
+                        Reveal(2) { ContactsCard(d, nav) }
+                        Spacer(Modifier.height(16.dp))
 
-                    // upcoming bills
-                    Reveal(3) {
-                        val totalDue = bills.sumOf { it.amount }
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .glass(28.dp)
-                                .padding(18.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                LIcon(R.drawable.lucide_calendar_clock, pal.text, 22.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Coming up", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                                Text("Add bill", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.noRipple { nav.openBill(null) })
-                            }
-                            if (bills.isNotEmpty()) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(fmt(totalDue) + " to pay", color = pal.muted, fontSize = 13.sp, maxLines = 1)
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            if (bills.isEmpty()) {
-                                Text("Add rent, electricity, subscriptions and more to get reminders.", color = pal.muted, modifier = Modifier.padding(vertical = 8.dp))
-                                Spacer(Modifier.height(6.dp))
-                                GButton("Add a bill", Modifier.fillMaxWidth(), R.drawable.lucide_receipt, filled = false) { nav.openBill(null) }
-                            }
-                            shownBills.forEachIndexed { idx, bill ->
-                                val daysTo = ((dayStart(bill.due) - dayStart(System.currentTimeMillis())) / DAY_MS).toInt()
-                                val pillText = if (daysTo < 0) "Overdue" else if (daysTo == 0) "Today" else if (daysTo == 1) "Tomorrow" else "In " + daysTo + " days"
-                                val dateText = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(bill.due))
-                                val payNow = {
-                                    nav.commit(payBill(d, bill))
-                                    toastOk(bill.name + " paid and added to expenses")
-                                }
-                                if (idx == 0) {
-                                    val rowShape = RoundedCornerShape(22.dp)
-                                    Column(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .tap { nav.openBill(bill) }
-                                            .clip(rowShape)
-                                            .background(Purple.copy(alpha = if (pal.dark) 0.18f else 0.10f))
-                                            .border(1.dp, pal.edgeA, rowShape)
-                                            .padding(14.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            SlidePill(
-                                                pillText,
-                                                if (daysTo < 0) listOf(Red, Color(0xFF8E1B2A)) else listOf(Color(0xFF15112B), Purple, Color(0xFF15112B))
-                                            )
-                                            Spacer(Modifier.width(10.dp))
-                                            Text("Up next", color = pal.muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                                            Spacer(Modifier.weight(1f))
-                                            PayCircle { payNow() }
-                                        }
-                                        Spacer(Modifier.height(10.dp))
-                                        Row(verticalAlignment = Alignment.Bottom) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(bill.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("Due " + dateText, color = pal.muted, fontSize = 12.sp, maxLines = 1)
-                                            }
-                                            Spacer(Modifier.width(10.dp))
-                                            Text(fmt(bill.amount), color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false, fontFamily = Righteous)
-                                        }
-                                    }
-                                } else {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .tap { nav.openBill(bill) }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(bill.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(dateText, color = if (daysTo < 0) Red else pal.muted, fontSize = 12.sp, maxLines = 1)
-                                        }
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(fmt(bill.amount), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, fontFamily = Righteous)
-                                        Spacer(Modifier.width(12.dp))
-                                        PayCircle { payNow() }
-                                    }
-                                }
-                            }
-                            if (bills.size > 3) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    if (showAllBills) "Show less" else "Show all " + bills.size,
-                                    color = Purple,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.noRipple { showAllBills = !showAllBills }
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-
-                    // contacts
-                    Reveal(2) { ContactsCard(d, nav) }
-                    Spacer(Modifier.height(16.dp))
-
-                    // savings goals
-                    Reveal(4) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .glass(28.dp)
-                                .padding(18.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                LIcon(R.drawable.lucide_target, pal.text, 22.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Savings goals", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                if (d.goals.isNotEmpty()) {
+                        // savings goals
+                        Reveal(4) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .glass(28.dp)
+                                    .padding(18.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    LIcon(R.drawable.lucide_target, pal.text, 22.dp)
                                     Spacer(Modifier.width(8.dp))
-                                    Box(
-                                        Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(pal.chip)
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(d.goals.size.toString() + (if (d.goals.size == 1) " goal" else " goals"), color = pal.muted, fontSize = 11.sp)
+                                    Text("Savings goals", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    if (d.goals.isNotEmpty()) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Box(
+                                            Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(pal.chip)
+                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(d.goals.size.toString() + (if (d.goals.size == 1) " goal" else " goals"), color = pal.muted, fontSize = 11.sp)
+                                        }
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    if (d.goals.isNotEmpty()) {
+                                        Text("View all", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.noRipple { nav.openGoals() })
                                     }
                                 }
-                                Spacer(Modifier.weight(1f))
-                                if (d.goals.isNotEmpty()) {
-                                    Text("View all", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.noRipple { nav.openGoals() })
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            if (d.goals.isEmpty()) {
-                                Text("Save for something that matters.", color = pal.muted)
-                                Spacer(Modifier.height(12.dp))
-                                GButton("Create a goal", Modifier.fillMaxWidth(), R.drawable.lucide_target, filled = false) { nav.openGoal(null) }
-                            } else {
-                                d.goals.take(3).forEachIndexed { idx, g ->
-                                    if (idx > 0) {
-                                        Box(
+                                Spacer(Modifier.height(10.dp))
+                                if (d.goals.isEmpty()) {
+                                    Text("Save for something that matters.", color = pal.muted)
+                                    Spacer(Modifier.height(12.dp))
+                                    GButton("Create a goal", Modifier.fillMaxWidth(), R.drawable.lucide_target, filled = false) { nav.openGoal(null) }
+                                } else {
+                                    d.goals.take(3).forEachIndexed { idx, g ->
+                                        if (idx > 0) {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(1.dp)
+                                                    .background(pal.edgeA)
+                                            )
+                                        }
+                                        val sv = fmt(g.saved)
+                                        val tg = fmt(g.target)
+                                        val ready = if (g.deadline > 0) "By " + SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(g.deadline)) else "No deadline"
+                                        Row(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .height(1.dp)
-                                                .background(pal.edgeA)
-                                        )
-                                    }
-                                    val sv = fmt(g.saved)
-                                    val tg = fmt(g.target)
-                                    val ready = if (g.deadline > 0) "By " + SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(g.deadline)) else "No deadline"
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .tap { nav.openGoals() }
-                                            .padding(vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(48.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(Color(g.color).copy(alpha = 0.22f)),
-                                            contentAlignment = Alignment.Center
+                                                .tap { nav.openGoals() }
+                                                .padding(vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            LIcon(iconFor(g.icon), Color(g.color), 24.dp)
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(g.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(
-                                                    buildAnnotatedString {
-                                                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = pal.text)) { append(sv) }
-                                                        withStyle(SpanStyle(color = pal.muted)) { append(" of " + tg) }
-                                                    },
-                                                    fontSize = 12.sp,
-                                                    maxLines = 1
-                                                )
+                                            Box(
+                                                Modifier
+                                                    .size(48.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(Color(g.color).copy(alpha = 0.22f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                LIcon(iconFor(g.icon), Color(g.color), 24.dp)
                                             }
-                                            Spacer(Modifier.height(8.dp))
-                                            ProgressBar((if (g.target > 0) g.saved / g.target else 0.0).toFloat(), Color(g.color), height = 10.dp)
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(ready, color = pal.muted, fontSize = 11.sp)
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(g.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(
+                                                        buildAnnotatedString {
+                                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = pal.text)) { append(sv) }
+                                                            withStyle(SpanStyle(color = pal.muted)) { append(" of " + tg) }
+                                                        },
+                                                        fontSize = 12.sp,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                Spacer(Modifier.height(8.dp))
+                                                ProgressBar((if (g.target > 0) g.saved / g.target else 0.0).toFloat(), Color(g.color), height = 10.dp)
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(ready, color = pal.muted, fontSize = 11.sp)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(16.dp))
 
-                    // split
-                    Reveal(5) {
-                        val owed = d.friends.map { balanceWith(d, it.id) }.filter { it > 0 }.sum()
-                        val owe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .glass(28.dp)
-                                .padding(18.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier
-                                        .size(42.dp)
-                                        .clip(SquircleShape)
-                                        .background(Purple.copy(alpha = 0.2f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    LIcon(R.drawable.lucide_users, Purple, 22.dp)
+                        // split
+                        Reveal(5) {
+                            val owed = d.friends.map { balanceWith(d, it.id) }.filter { it > 0 }.sum()
+                            val owe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .glass(28.dp)
+                                    .padding(18.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier
+                                            .size(42.dp)
+                                            .clip(SquircleShape)
+                                            .background(Purple.copy(alpha = 0.2f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LIcon(R.drawable.lucide_users, Purple, 22.dp)
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Split", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text("Share bills with friends", color = pal.muted, fontSize = 12.sp, maxLines = 1)
+                                    }
+                                    AddPill("New split") { nav.openSplitAdd() }
                                 }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Split", color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                    Text("Share bills with friends", color = pal.muted, fontSize = 12.sp, maxLines = 1)
-                                }
-                                AddPill("New split") { nav.openSplitAdd() }
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            if (d.friends.isEmpty()) {
-                                Text("Share bills and track who owes what.", color = pal.muted)
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    StatTile("You are owed", fmt(owed), Modifier.weight(1f), Green)
-                                    StatTile("You owe", fmt(owe), Modifier.weight(1f), Red)
-                                }
-                                val groups = d.splits.filter { !it.settle }.sortedByDescending { it.date }.take(3)
-                                if (groups.isNotEmpty()) {
-                                    Spacer(Modifier.height(10.dp))
-                                    Text("Split groups", color = pal.muted, fontSize = 12.sp)
-                                    groups.forEach { e -> SplitGroupRow(d, e, nav) }
+                                Spacer(Modifier.height(12.dp))
+                                if (d.friends.isEmpty()) {
+                                    Text("Share bills and track who owes what.", color = pal.muted)
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        StatTile("You are owed", fmt(owed), Modifier.weight(1f), Green)
+                                        StatTile("You owe", fmt(owe), Modifier.weight(1f), Red)
+                                    }
+                                    val groups = d.splits.filter { !it.settle }.sortedByDescending { it.date }.take(3)
+                                    if (groups.isNotEmpty()) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Text("Split groups", color = pal.muted, fontSize = 12.sp)
+                                        groups.forEach { e -> SplitGroupRow(d, e, nav) }
+                                    }
                                 }
                             }
                         }
+                        Spacer(Modifier.height(16.dp))
+
+                        // financial health score
+                        Reveal(6) { HealthCard(health) }
+                        Spacer(Modifier.height(16.dp))
+
+                        // financial tips
+                        Reveal(7) { TipsCard(tips) }
                     }
-                    Spacer(Modifier.height(16.dp))
-
-                    // financial health score
-                    Reveal(6) { HealthCard(health) }
-                    Spacer(Modifier.height(16.dp))
-
-                    // financial tips
-                    Reveal(7) { TipsCard(tips) }
                 }
-            }
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(stripColor)
         )
     }
 
@@ -767,7 +782,7 @@ fun DailyTrendCard(txs: List<Tx>, type: String = "expense", title: String = "Dai
     val defSel = if (firstFuture < 0) n - 1 else (firstFuture - 1).coerceAtLeast(0)
     val sel = if (selRaw in 0 until n) selRaw else defSel
     val bg = if (pal.dark) Color(0xFF2A1B40) else Color(0xFFE9DDFB)
-    val ink = if (pal.dark) Color.White else Color(0xFF1B1030)
+    val ink = pal.text
     val curColor = if (pal.dark) PurpleLight else Color(0xFF1B1030)
     val prevColor = if (pal.dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
     val selColor = if (pal.dark) Color.White else Purple
@@ -777,8 +792,7 @@ fun DailyTrendCard(txs: List<Tx>, type: String = "expense", title: String = "Dai
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(bg)
+            .glass(28.dp)
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1552,7 +1566,8 @@ fun CategoriesPane(d: AppData, nav: Nav) {
         val ordered = list
             .filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }
             .flatMap { m -> listOf(m) + list.filter { it.parent == m.name } }
-        ordered.forEach { c ->
+        var open by remember { mutableStateOf(setOf<String>()) }
+        val rowFor: @Composable (Category) -> Unit = { c -> c ->
             val isSub = c.parent.isNotEmpty() && list.any { p -> p.name == c.parent }
             val subCount = list.count { it.parent == c.name }
             val total = d.txs.filter { it.type == type && it.category in familyNames(d, c) && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
@@ -1584,6 +1599,21 @@ fun CategoriesPane(d: AppData, nav: Nav) {
                         fontSize = 11.sp
                     )
                 }
+                if (subCount > 0) {
+                    val isOpen = c.name in open
+                    Box(
+                        Modifier
+                            .tap { open = if (isOpen) open - c.name else open + c.name }
+                            .padding(6.dp)
+                    ) {
+                        LIcon(
+                            R.drawable.lucide_chevron_down,
+                            pal.muted,
+                            20.dp,
+                            Modifier.graphicsLayer { rotationZ = if (isOpen) 180f else 0f }
+                        )
+                    }
+                }
                 Box(
                     Modifier
                         .tap {
@@ -1599,6 +1629,21 @@ fun CategoriesPane(d: AppData, nav: Nav) {
                         .padding(6.dp)
                 ) {
                     LIcon(R.drawable.lucide_x, pal.muted, 18.dp)
+                }
+            }
+        }
+        list.filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }.forEach { m ->
+            rowFor(m)
+            val subs = list.filter { it.parent == m.name }
+            if (subs.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = m.name in open,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                ) {
+                    Column {
+                        subs.forEach { sc -> rowFor(sc) }
+                    }
                 }
             }
         }
@@ -1817,40 +1862,57 @@ fun InsightsHero(d: AppData, off: Int) {
     val si = selIdx.coerceIn(0, maxOf(top.size - 1, 0))
     val selCat = top.getOrNull(si)
     val pct = if (selCat != null && total > 0) selCat.second / total * 100.0 else 0.0
-    val padEnd = listOf(14, 2, 2, 16, 44)
+    val angles = listOf(-48f, -22f, 4f, 30f, 56f)
+    val arcColor = pal.muted.copy(alpha = 0.35f)
 
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .height(330.dp)
+            .height(350.dp)
+            .drawBehind {
+                // the semicircle the circles sit on
+                val cx = size.width * 0.40f
+                val cy = 178.dp.toPx()
+                val rx = size.width * 0.50f
+                val ry = 150.dp.toPx()
+                drawArc(
+                    color = arcColor,
+                    startAngle = -80f,
+                    sweepAngle = 160f,
+                    useCenter = false,
+                    topLeft = Offset(cx - rx, cy - ry),
+                    size = Size(rx * 2f, ry * 2f),
+                    style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
+                )
+            }
     ) {
         val w = maxWidth
-        Text(monthShort, color = pal.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopStart).padding(top = 40.dp))
+        Text(monthShort, color = pal.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopStart).padding(top = 34.dp))
         if (selCat != null) {
             val c = majors.firstOrNull { it.name == selCat.first } ?: d.categories.firstOrNull { it.type == "expense" && it.name == selCat.first }
             Row(
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = w * 0.26f, y = 10.dp)
-                    .graphicsLayer { rotationZ = 20f }
+                    .offset(x = w * 0.20f, y = 6.dp)
+                    .graphicsLayer { rotationZ = 14f }
                     .clip(RoundedCornerShape(50))
                     .background(Brush.horizontalGradient(listOf(PurpleDeep, Purple)))
-                    .padding(start = 8.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 7.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     Modifier
-                        .size(38.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    LIcon(iconFor(c?.icon ?: "package"), Color.White, 20.dp)
+                    LIcon(iconFor(c?.icon ?: "package"), Color.White, 18.dp)
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Column {
-                    Text(selCat.first, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1)
-                    Text("%.1f".format(pct) + "%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFamily = Righteous, maxLines = 1)
+                    Text(selCat.first, color = Color.White.copy(alpha = 0.9f), fontSize = 10.sp, maxLines = 1)
+                    Text("%.1f".format(pct) + "%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = Righteous, maxLines = 1)
                 }
             }
         }
@@ -1858,11 +1920,14 @@ fun InsightsHero(d: AppData, off: Int) {
             val c = majors.firstOrNull { it.name == p.first }
             val col = if (c != null) catColorIn(d, c) else Purple
             val on = i == si
+            val rad = Math.toRadians(angles[i].toDouble())
+            val fx = 0.40f + 0.50f * Math.cos(rad).toFloat()
+            val yc = 178f + 150f * Math.sin(rad).toFloat()
             Box(
                 Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = (78 + i * 52).dp, end = padEnd[i].dp)
-                    .size(46.dp)
+                    .align(Alignment.TopStart)
+                    .offset(x = w * fx - 22.dp, y = yc.dp - 22.dp)
+                    .size(44.dp)
                     .then(if (on) Modifier.border(2.5.dp, Purple, CircleShape) else Modifier)
                     .padding(if (on) 3.dp else 0.dp)
                     .clip(CircleShape)
@@ -1870,45 +1935,46 @@ fun InsightsHero(d: AppData, off: Int) {
                     .noRipple { selIdx = i },
                 contentAlignment = Alignment.Center
             ) {
-                LIcon(iconFor(c?.icon ?: "package"), col, 22.dp)
+                LIcon(iconFor(c?.icon ?: "package"), col, 21.dp)
             }
         }
         // inside the arc, on the left: what was spent
         Column(
             Modifier
                 .align(Alignment.BottomStart)
-                .fillMaxWidth(0.62f)
+                .fillMaxWidth(0.50f)
         ) {
-            Text(if (off == 0) "Spent this month" else "Spent in " + monthShort, color = pal.muted, fontSize = 14.sp, maxLines = 1)
+            Text(if (off == 0) "Spent this month" else "Spent in " + monthShort, color = pal.muted, fontSize = 13.sp, maxLines = 1)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FitText(
                     fmt(total),
                     color = pal.text,
-                    fontSize = 36,
+                    fontSize = 32,
                     fontWeight = FontWeight.Bold,
                     fontFamily = Righteous,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(6.dp))
-                LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 20.dp)
+                LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 18.dp)
             }
             Spacer(Modifier.height(8.dp))
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
                     .border(1.dp, pal.muted.copy(alpha = 0.5f), RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 FitText(
                     (if (diff > 0) "+" else if (diff < 0) "-" else "") + fmt(Math.abs(diff)) + " vs last month",
                     color = pal.text,
-                    fontSize = 12
+                    fontSize = 11
                 )
             }
         }
     }
 }
+
 
 
 @Composable
@@ -2007,23 +2073,45 @@ fun OverviewPane(d: AppData, off: Int) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .glass(28.dp, tint = Purple.copy(alpha = 0.22f))
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(PurpleDeep, Purple, PurpleLight)))
                 .padding(20.dp)
         ) {
-            Text("Net cash flow", color = pal.muted, fontSize = 13.sp)
-            Text(
+            Text("Net cash flow", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            FitText(
                 (if (net > 0) "+" else "") + fmt(net),
-                color = if (net >= 0) Green else Red,
-                fontSize = 32.sp,
+                color = Color.White,
+                fontSize = 34,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                fontFamily = Righteous
             )
-            Text("Income minus expenses", color = pal.muted, fontSize = 11.sp)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .padding(10.dp)
+                ) {
+                    Text("Income", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                    FitText(fmt(inc), color = Color.White, fontSize = 15, fontWeight = FontWeight.Bold, fontFamily = Righteous)
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .padding(10.dp)
+                ) {
+                    Text("Expense", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                    FitText(fmt(exp), color = Color.White, fontSize = 15, fontWeight = FontWeight.Bold, fontFamily = Righteous)
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Income", fmt(inc), Modifier.weight(1f), Green)
-            StatTile("Expense", fmt(exp), Modifier.weight(1f), Red)
             StatTile("Transfers", fmt(trf), Modifier.weight(1f), Purple)
         }
         Spacer(Modifier.height(6.dp))
@@ -2112,11 +2200,11 @@ fun HistoryCard(d: AppData, type: String, off: Int, nav: Nav, empty: String) {
             .glass(28.dp)
             .padding(18.dp)
     ) {
-        SectionTitle("History", if (list.size > 8) "View all" else null) { nav.openHistory() }
+        SectionTitle("History", if (list.size > 6) "View all" else null) { nav.openHistory() }
         Spacer(Modifier.height(6.dp))
         if (list.isEmpty()) Text(empty, color = pal.muted)
-        list.take(8).forEach { t ->
-            TxRow(d, t, showDate = true, colorAmounts = true) { nav.openTx(t.type, t) }
+        list.take(6).forEach { t ->
+            CompactTxRow(d, t) { nav.openTx(t.type, t) }
         }
     }
 }
@@ -2687,9 +2775,6 @@ fun SettingsScreen(d: AppData, nav: Nav) {
         Spacer(Modifier.height(16.dp))
 
         NotificationSettingsCard()
-        Spacer(Modifier.height(16.dp))
-
-        BackupCard(d, nav)
         Spacer(Modifier.height(16.dp))
 
         UpdateCard()
@@ -3493,11 +3578,16 @@ fun CalendarPane(d: AppData) {
                                         fontSize = 11.sp
                                     )
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                if (inc > 0) DayPill(Green, compactAmount(inc, indian))
-                                if (inc > 0 && exp > 0) Spacer(Modifier.height(2.dp))
-                                if (exp > 0) DayPill(Red, compactAmount(exp, indian))
-                                if (inc <= 0 && exp <= 0 && trf > 0) DayPill(Purple, compactAmount(trf, indian))
+                                Spacer(Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (inc > 0) Box(Modifier.size(6.dp).clip(CircleShape).background(Green))
+                                    if (exp > 0) Box(Modifier.size(6.dp).clip(CircleShape).background(Red))
+                                    if (trf > 0) Box(Modifier.size(6.dp).clip(CircleShape).background(Purple))
+                                }
+                                if (list.size > 3) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Box(Modifier.width(14.dp).height(2.dp).clip(RoundedCornerShape(50)).background(pal.muted.copy(alpha = 0.7f)))
+                                }
                             }
                         } else {
                             Spacer(
