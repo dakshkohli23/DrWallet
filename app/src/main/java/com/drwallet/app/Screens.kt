@@ -1567,7 +1567,7 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             .filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }
             .flatMap { m -> listOf(m) + list.filter { it.parent == m.name } }
         var open by remember { mutableStateOf(setOf<String>()) }
-        val rowFor: @Composable (Category) -> Unit = { c ->
+        val rowFor: @Composable (Category) -> Unit = { c -> c ->
             val isSub = c.parent.isNotEmpty() && list.any { p -> p.name == c.parent }
             val subCount = list.count { it.parent == c.name }
             val total = d.txs.filter { it.type == type && it.category in familyNames(d, c) && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
@@ -1794,30 +1794,26 @@ fun InsightsScreen(d: AppData, nav: Nav) {
             CalendarPane(d)
         }
     } else {
-        Page(
-            "Insights",
-            trailing = {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 130.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text("Here's how you've been spending", color = pal.muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(2.dp))
+                    FitText("Your Latest Insights", color = pal.text, fontSize = 26, fontFamily = Playfair, modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.width(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconCircle(R.drawable.lucide_chart_pie, 44.dp) { showAnalysis = true }
-                    IconCircle(R.drawable.lucide_calendar_clock, 44.dp) { showCal = true }
+                    IconCircle(R.drawable.lucide_chart_pie, 38.dp) { showAnalysis = true }
+                    IconCircle(R.drawable.lucide_calendar_clock, 38.dp) { showCal = true }
                 }
             }
-        ) {
-            Text("Where your money goes", color = pal.muted, fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconCircle(R.drawable.lucide_chevron_left, 36.dp) { off -= 1 }
-                Text(
-                    monthName,
-                    color = pal.text,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-                IconCircle(R.drawable.lucide_chevron_right, 36.dp) { if (off < 0) off += 1 }
-            }
-            Spacer(Modifier.height(6.dp))
-            InsightsHero(d, off)
+            Spacer(Modifier.height(16.dp))
+            InsightsHero(d, off, { off -= 1 }, { if (off < 0) off += 1 })
             Spacer(Modifier.height(16.dp))
             InsightCards(d, off)
             Spacer(Modifier.height(16.dp))
@@ -1841,139 +1837,176 @@ fun InsightsScreen(d: AppData, nav: Nav) {
     }
 }
 
-/** Top of Insights: biggest major categories on an arc, with the month's spending inside it. */
+/**
+ * The curved spending composition: a thick dark arc holding the selected category and its share,
+ * the other categories as round icons following the curve, and the total underneath on the left.
+ */
 @Composable
-fun InsightsHero(d: AppData, off: Int) {
+fun InsightsHero(d: AppData, off: Int, onPrev: () -> Unit, onNext: () -> Unit) {
     val pal = LocalPal.current
     val b = monthBounds(off)
     val pb = monthBounds(off - 1)
     val monthShort = SimpleDateFormat("MMMM", Locale.getDefault()).format(Date(b.first))
+    val period = if (off == 0) "this month" else if (off == -1) "last month" else "in " + SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(b.first))
     val cur = d.txs.filter { it.type == "expense" && it.date >= b.first && it.date < b.second }
+    val prev = d.txs.filter { it.type == "expense" && it.date >= pb.first && it.date < pb.second }
     val total = cur.sumOf { it.amount }
-    val prevTotal = sumTx(d.txs, "expense", pb.first, pb.second)
-    val diff = total - prevTotal
+    val prevTotal = prev.sumOf { it.amount }
     val spent = cur.groupBy { majorName(d, it.category, "expense") }
         .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
         .sortedByDescending { it.second }
     val majors = d.categories.filter { c -> c.type == "expense" && (c.parent.isEmpty() || d.categories.none { p -> p.type == "expense" && p.name == c.parent }) }
-    // always five circles: biggest spenders first, then your other major categories
-    val top = (spent + majors.filter { c -> spent.none { p -> p.first == c.name } }.map { Pair(it.name, 0.0) }).take(5)
+    // the biggest spenders first, then your other main categories, so there are always round icons
+    val all = (spent + majors.filter { c -> spent.none { p -> p.first == c.name } }.map { Pair(it.name, 0.0) }).take(6)
     var selIdx by remember(off) { mutableStateOf(0) }
-    val si = selIdx.coerceIn(0, maxOf(top.size - 1, 0))
-    val selCat = top.getOrNull(si)
-    val pct = if (selCat != null && total > 0) selCat.second / total * 100.0 else 0.0
-    val angles = listOf(-48f, -22f, 4f, 30f, 56f)
-    val arcColor = pal.muted.copy(alpha = 0.35f)
+    var manual by remember(off) { mutableStateOf(false) }
+    val si = selIdx.coerceIn(0, maxOf(all.size - 1, 0))
+    val sel = all.getOrNull(si)
+    val others = all.indices.filter { it != si }.take(5)
+    val selCat = if (sel != null) majors.firstOrNull { it.name == sel.first } else null
+    val pct = if (sel != null && total > 0) sel.second / total * 100.0 else 0.0
+    // after a category is picked, the big number and the comparison are for that category
+    val scoped = manual && sel != null
+    val scopeAmount = if (scoped) sel!!.second else total
+    val scopePrev = if (scoped) prev.filter { majorName(d, it.category, "expense") == sel!!.first }.sumOf { it.amount } else prevTotal
+    val diff = scopeAmount - scopePrev
+    val label = if (scoped) sel!!.first + " spending " + period else "Total expenses " + period
+    val bandColor = if (pal.dark) Color(0xFF2C2C34) else Color(0xFF1C1C21)
+    val circleBg = if (pal.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+    val iconAngles = listOf(-29f, -8f, 14f, 38f, 59f)
 
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .height(350.dp)
+            .aspectRatio(1.25f)
             .drawBehind {
-                // the semicircle the circles sit on
-                val cx = size.width * 0.40f
-                val cy = 178.dp.toPx()
-                val rx = size.width * 0.50f
-                val ry = 150.dp.toPx()
+                // the arc: part of a ring, same thickness all along, rounded ends
+                val cx = size.width * 0.583f
+                val cy = size.width * 0.43f
+                val r = size.width * 0.367f
                 drawArc(
-                    color = arcColor,
-                    startAngle = -80f,
-                    sweepAngle = 160f,
+                    color = bandColor,
+                    startAngle = -113f,
+                    sweepAngle = 80f,
                     useCenter = false,
-                    topLeft = Offset(cx - rx, cy - ry),
-                    size = Size(rx * 2f, ry * 2f),
-                    style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
+                    topLeft = Offset(cx - r, cy - r),
+                    size = Size(r * 2f, r * 2f),
+                    style = Stroke(width = size.width * 0.118f, cap = StrokeCap.Round)
                 )
             }
     ) {
         val w = maxWidth
-        Text(monthShort, color = pal.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopStart).padding(top = 34.dp))
-        if (selCat != null) {
-            val c = majors.firstOrNull { it.name == selCat.first } ?: d.categories.firstOrNull { it.type == "expense" && it.name == selCat.first }
-            Row(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = w * 0.20f, y = 6.dp)
-                    .graphicsLayer { rotationZ = 14f }
-                    .clip(RoundedCornerShape(50))
-                    .background(Brush.horizontalGradient(listOf(PurpleDeep, Purple)))
-                    .padding(start = 7.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LIcon(iconFor(c?.icon ?: "package"), Color.White, 18.dp)
-                }
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(selCat.first, color = Color.White.copy(alpha = 0.9f), fontSize = 10.sp, maxLines = 1)
-                    Text("%.1f".format(pct) + "%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = Righteous, maxLines = 1)
-                }
+        fun ptX(r: Float, deg: Float): Dp = w * (0.583f + r * Math.cos(Math.toRadians(deg.toDouble())).toFloat())
+        fun ptY(r: Float, deg: Float): Dp = w * (0.43f + r * Math.sin(Math.toRadians(deg.toDouble())).toFloat())
+        val dd = (w * 0.115f).coerceIn(34.dp, 44.dp)
+
+        // month, left of the arc (small arrows change the month)
+        Row(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(y = w * 0.045f)
+                .width(w * 0.40f),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(24.dp).tap { onPrev() }, contentAlignment = Alignment.Center) {
+                LIcon(R.drawable.lucide_chevron_left, pal.muted, 16.dp)
+            }
+            Text(monthShort, color = pal.muted, fontSize = 14.sp, maxLines = 1, softWrap = false)
+            Box(Modifier.size(24.dp).then(if (off < 0) Modifier.tap { onNext() } else Modifier), contentAlignment = Alignment.Center) {
+                if (off < 0) LIcon(R.drawable.lucide_chevron_right, pal.muted, 16.dp)
             }
         }
-        top.forEachIndexed { i, p ->
-            val c = majors.firstOrNull { it.name == p.first }
-            val col = if (c != null) catColorIn(d, c) else Purple
-            val on = i == si
-            val rad = Math.toRadians(angles[i].toDouble())
-            val fx = 0.40f + 0.50f * Math.cos(rad).toFloat()
-            val yc = 178f + 150f * Math.sin(rad).toFloat()
+
+        // the selected category's icon, inside the left part of the arc
+        if (sel != null) {
             Box(
                 Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = w * fx - 22.dp, y = yc.dp - 22.dp)
-                    .size(44.dp)
-                    .then(if (on) Modifier.border(2.5.dp, Purple, CircleShape) else Modifier)
-                    .padding(if (on) 3.dp else 0.dp)
-                    .clip(CircleShape)
-                    .background(lerp(col, Color.White, 0.5f))
-                    .noRipple { selIdx = i },
+                    .offset(x = ptX(0.367f, -99f) - 20.dp, y = ptY(0.367f, -99f) - 20.dp)
+                    .size(40.dp)
+                    .noRipple { manual = !manual },
                 contentAlignment = Alignment.Center
             ) {
-                LIcon(iconFor(c?.icon ?: "package"), col, 21.dp)
+                LIcon(iconFor(selCat?.icon ?: "package"), Color.White, (w * 0.058f).coerceIn(18.dp, 26.dp))
             }
         }
-        // inside the arc, on the left: what was spent
+        // its share of all spending, inside the right part of the arc, following the curve
+        Box(
+            Modifier
+                .offset(x = ptX(0.367f, -55f) - 34.dp, y = ptY(0.367f, -55f) - 12.dp)
+                .size(68.dp, 24.dp)
+                .graphicsLayer { rotationZ = 35f }
+                .noRipple { manual = !manual },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "%.1f".format(pct) + "%",
+                color = Color.White,
+                fontSize = (w.value * 0.046f).coerceIn(13f, 17f).sp,
+                fontFamily = Righteous,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        // the other categories, round icons following the curve down the right side
+        others.forEachIndexed { k, idx ->
+            val c = majors.firstOrNull { it.name == all[idx].first }
+            val col = if (c != null) catColorIn(d, c) else Purple
+            Box(
+                Modifier
+                    .offset(x = ptX(0.313f, iconAngles[k]) - dd / 2, y = ptY(0.313f, iconAngles[k]) - dd / 2)
+                    .size(dd)
+                    .clip(CircleShape)
+                    .background(circleBg)
+                    .noRipple {
+                        selIdx = idx
+                        manual = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(iconFor(c?.icon ?: "package"), col, dd * 0.5f)
+            }
+        }
+
+        // the summary, left aligned under the month
         Column(
             Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(0.50f)
+                .align(Alignment.TopStart)
+                .offset(y = w * 0.31f)
+                .fillMaxWidth(0.58f)
         ) {
-            Text(if (off == 0) "Spent this month" else "Spent in " + monthShort, color = pal.muted, fontSize = 13.sp, maxLines = 1)
-            Spacer(Modifier.height(4.dp))
+            Text(label, color = pal.muted, fontSize = 12.sp, maxLines = 2)
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FitText(
-                    fmt(total),
+                    fmt(scopeAmount),
                     color = pal.text,
-                    fontSize = 32,
+                    fontSize = (w.value * 0.105f).toInt().coerceIn(26, 38),
                     fontWeight = FontWeight.Bold,
                     fontFamily = Righteous,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(6.dp))
-                LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 18.dp)
+                LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 16.dp)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
                     .border(1.dp, pal.muted.copy(alpha = 0.5f), RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 FitText(
-                    (if (diff > 0) "+" else if (diff < 0) "-" else "") + fmt(Math.abs(diff)) + " vs last month",
-                    color = pal.text,
-                    fontSize = 11
+                    (if (diff > 0.005) "+ " else if (diff < -0.005) "- " else "") + fmt(Math.abs(diff)),
+                    color = pal.muted,
+                    fontSize = 12
                 )
             }
         }
     }
 }
+
 
 
 
@@ -2022,14 +2055,6 @@ fun InsightCards(d: AppData, off: Int) {
     val health = remember(d) { buildHealth(d) }
     val change = if (prevNet != 0.0) ((net - prevNet) / Math.abs(prevNet) * 100).roundToInt() else null
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        InsightCard(
-            "Available balance",
-            (if (net >= 0) "+" else "-") + fmt(Math.abs(net)) + " this month",
-            fmt(bal),
-            null,
-            Green,
-            Modifier.fillMaxWidth()
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             InsightCard(
                 "Cash flow",
