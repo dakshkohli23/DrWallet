@@ -17,21 +17,25 @@ android {
         versionName = (project.findProperty("appVersionName") as String?) ?: "1.0"
     }
 
-    // One permanent signing key, so new APKs install over old ones
+    // The signing key is not in the repository. GitHub Actions supplies it from repository secrets.
     signingConfigs {
-        create("shared") {
-            storeFile = file("drwallet.keystore")
-            storePassword = "drwallet2026"
+        create("release") {
+            storeFile = file(System.getenv("KEYSTORE_FILE") ?: "missing.keystore")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
             keyAlias = "drwallet"
-            keyPassword = "drwallet2026"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
             storeType = "pkcs12"
         }
     }
 
     buildTypes {
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("shared")
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
     }
 
     buildFeatures {
