@@ -265,9 +265,9 @@ fun CardFace(
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(width = 62.dp, height = 32.dp), contentAlignment = Alignment.CenterStart) {
                             if (a.network.isNotEmpty()) {
                                 NetworkLogo(a.network, light)
@@ -282,16 +282,17 @@ fun CardFace(
                         Spacer(Modifier.weight(1f))
                         MaskedNumber(a, fg)
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(6.dp))
                     val amountText = if (hide) "••••••" else fmt(if (credit) (-balance).coerceAtLeast(0.0) else balance)
-                    val amountSp = if (amountText.length <= 9) 30 else if (amountText.length <= 11) 27 else if (amountText.length <= 13) 24 else 21
+                    val amountSp = if (amountText.length <= 9) 28 else if (amountText.length <= 11) 25 else if (amountText.length <= 13) 22 else 19
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.85f), fontSize = 13.sp)
+                            Text(if (credit) "Outstanding" else "Balance", color = fg.copy(alpha = 0.85f), fontSize = 12.sp, lineHeight = 15.sp)
                             Text(
                                 amountText,
                                 color = fg,
                                 fontSize = amountSp.sp,
+                                lineHeight = (amountSp * 1.2f).sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false
@@ -313,6 +314,7 @@ fun CardFace(
                             bankNameOf(a),
                             color = fg.copy(alpha = 0.85f),
                             fontSize = 12.sp,
+                            lineHeight = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -321,6 +323,7 @@ fun CardFace(
                             holder,
                             color = fg,
                             fontSize = 15.sp,
+                            lineHeight = 19.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

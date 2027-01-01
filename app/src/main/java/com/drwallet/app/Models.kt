@@ -805,36 +805,43 @@ fun buildTrend(d: AppData): Trend {
 // =====================================================
 // Financial health score (a simple in-app estimate, not a credit score)
 // =====================================================
-class HealthFactor(val name: String, val score: Int, val note: String)
-class Health(val score: Int, val label: String, val factors: List<HealthFactor>)
+class HealthFactor(val name: String, val score: Int, val note: String, val available: Boolean = true)
+class Health(val score: Int, val label: String, val factors: List<HealthFactor>, val hasData: Boolean = true)
 
+/**
+ * The score is the weighted average of only the parts that have real data behind them.
+ * With no data at all there is no score.
+ */
 fun buildHealth(d: AppData): Health {
     val b = monthBounds(0)
     val monthTx = d.txs.filter { it.date >= b.first && it.date < b.second }
     val income = monthTx.filter { it.type == "income" }.sumOf { it.amount }
     val spent = monthTx.filter { it.type == "expense" }.sumOf { it.amount }
 
-    val savings: Int
+    // savings rate: needs income (or spending) this month
+    val savingsOk = income > 0 || spent > 0
+    var savings = 0
     val savingsNote: String
     if (income > 0) {
         val rate = (income - spent) / income
         savings = ((rate / 0.2) * 100).coerceIn(0.0, 100.0).roundToInt()
         savingsNote = "Saving " + (rate * 100).roundToInt() + "% of income this month"
-    } else if (spent == 0.0) {
-        savings = 50
-        savingsNote = "Add income to measure this"
-    } else {
-        savings = 0
+    } else if (spent > 0) {
         savingsNote = "Spending with no income recorded"
+    } else {
+        savingsNote = "Add income to measure this"
     }
 
+    // budgets: needs at least one budget and some spending
     val budgeted = d.categories.filter { it.budget > 0 }
     val within = budgeted.count { c ->
         monthTx.filter { it.type == "expense" && it.category in familyNames(d, c) }.sumOf { it.amount } <= c.budget
     }
-    val budgetScore = if (budgeted.isEmpty()) 60 else within * 100 / budgeted.size
-    val budgetNote = if (budgeted.isEmpty()) "Set budgets to improve this" else within.toString() + " of " + budgeted.size + " budgets on track"
+    val budgetOk = budgeted.isNotEmpty() && spent > 0
+    val budgetScore = if (budgetOk) within * 100 / budgeted.size else 0
+    val budgetNote = if (budgeted.isEmpty()) "Set budgets to measure this" else if (spent <= 0) "Spend something to measure this" else within.toString() + " of " + budgeted.size + " budgets on track"
 
+    // cash cushion: needs some spending in the last three months
     var spent3 = 0.0
     for (o in -2..0) {
         val bb = monthBounds(o)
@@ -843,24 +850,40 @@ fun buildHealth(d: AppData): Health {
     val avg = maxOf(spent3 / 3.0, spent)
     val total = d.accounts.sumOf { balanceOf(d, it) }
     val months = if (avg > 0) total / avg else 0.0
-    val cushion = if (avg <= 0) 60 else ((months / 3.0) * 100).coerceIn(0.0, 100.0).roundToInt()
-    val cushionNote = if (avg <= 0) "Add expenses to measure this" else "Covers about " + (Math.round(months * 10) / 10.0) + " months of spending"
+    val cushionOk = avg > 0
+    val cushion = if (cushionOk) ((months / 3.0) * 100).coerceIn(0.0, 100.0).roundToInt() else 0
+    val cushionNote = if (!cushionOk) "Add expenses to measure this" else "Covers about " + (Math.round(months * 10) / 10.0) + " months of spending"
 
+    // bills: needs at least one bill
     val today0 = dayStart(System.currentTimeMillis())
     val overdue = d.bills.count { dayStart(it.due) < today0 }
-    val billsScore = if (d.bills.isEmpty()) 80 else (100 - overdue * 40).coerceAtLeast(0)
-    val billsNote = if (d.bills.isEmpty()) "No bills added yet" else if (overdue == 0) "No overdue bills" else overdue.toString() + " overdue bill(s)"
+    val billsOk = d.bills.isNotEmpty()
+    val billsScore = if (billsOk) (100 - overdue * 40).coerceAtLeast(0) else 0
+    val billsNote = if (!billsOk) "Add a bill to measure this" else if (overdue == 0) "No overdue bills" else overdue.toString() + " overdue bill(s)"
 
-    val score = (savings * 0.35 + budgetScore * 0.25 + cushion * 0.25 + billsScore * 0.15).roundToInt()
-    val label = if (score >= 80) "Excellent" else if (score >= 60) "Good" else if (score >= 40) "Fair" else "Needs attention"
+    val weights = listOf(0.35, 0.25, 0.25, 0.15)
+    val scores = listOf(savings, budgetScore, cushion, billsScore)
+    val oks = listOf(savingsOk, budgetOk, cushionOk, billsOk)
+    var wsum = 0.0
+    var ssum = 0.0
+    for (i in 0..3) {
+        if (oks[i]) {
+            wsum += weights[i]
+            ssum += scores[i] * weights[i]
+        }
+    }
+    val has = wsum > 0
+    val score = if (has) (ssum / wsum).roundToInt() else 0
+    val label = if (!has) "No data yet" else if (score >= 80) "Excellent" else if (score >= 60) "Good" else if (score >= 40) "Fair" else "Needs attention"
     return Health(
         score, label,
         listOf(
-            HealthFactor("Savings rate", savings, savingsNote),
-            HealthFactor("Budget control", budgetScore, budgetNote),
-            HealthFactor("Cash cushion", cushion, cushionNote),
-            HealthFactor("Bills on time", billsScore, billsNote)
-        )
+            HealthFactor("Savings rate", savings, savingsNote, savingsOk),
+            HealthFactor("Budget control", budgetScore, budgetNote, budgetOk),
+            HealthFactor("Cash cushion", cushion, cushionNote, cushionOk),
+            HealthFactor("Bills on time", billsScore, billsNote, billsOk)
+        ),
+        has
     )
 }
 
@@ -877,7 +900,7 @@ fun buildTips(d: AppData, h: Health, cur: Currency): List<Tip> {
     val spent = exp.sumOf { it.amount }
     val top = exp.groupBy { it.category }.map { Pair(it.key, it.value.sumOf { t -> t.amount }) }.maxByOrNull { it.second }
 
-    if (h.factors[0].score < 50 && income > 0) {
+    if (h.factors[0].available && h.factors[0].score < 50 && income > 0) {
         tips.add(Tip(R.drawable.lucide_banknote, "Pay yourself first", "Try to set aside about " + formatMoney(income * 0.2, cur) + " (20% of this month's income) as soon as it arrives."))
     }
     if (top != null && spent > 0 && top.second / spent > 0.4) {
@@ -886,7 +909,7 @@ fun buildTips(d: AppData, h: Health, cur: Currency): List<Tip> {
     if (d.categories.none { it.budget > 0 }) {
         tips.add(Tip(R.drawable.lucide_target, "Set a budget", "Pick one category and give it a monthly limit in Planning, then watch the bar."))
     }
-    if (h.factors[2].score < 50) {
+    if (h.factors[2].available && h.factors[2].score < 50) {
         tips.add(Tip(R.drawable.lucide_shield, "Build a cushion", "Aim to keep about 3 months of spending in an easy-to-reach account."))
     }
     if (d.bills.any { dayStart(it.due) < dayStart(System.currentTimeMillis()) }) {

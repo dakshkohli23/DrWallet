@@ -2,6 +2,7 @@ package com.drwallet.app
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Switch
-import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -1103,7 +1103,7 @@ fun TrendCard(t: Trend, hasData: Boolean) {
 
 @Composable
 fun HealthCard(h: Health) {
-    val color = if (h.score >= 80) Green else if (h.score >= 60) Color(0xFFD8C7FF) else if (h.score >= 40) Amber else Red
+    val color = if (!h.hasData) Color.White.copy(alpha = 0.7f) else if (h.score >= 80) Green else if (h.score >= 60) Color(0xFFD8C7FF) else if (h.score >= 40) Amber else Red
     val shape = RoundedCornerShape(28.dp)
     Column(
         Modifier
@@ -1114,21 +1114,24 @@ fun HealthCard(h: Health) {
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ScoreGauge(
-                h.score,
-                color,
-                Modifier.size(96.dp),
-                track = Color.White.copy(alpha = 0.18f),
-                textColor = Color.White,
-                showLabel = false,
-                numberSp = 30
-            )
+            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                ScoreGauge(
+                    if (h.hasData) h.score else 0,
+                    color,
+                    Modifier.size(96.dp),
+                    track = Color.White.copy(alpha = 0.18f),
+                    textColor = if (h.hasData) Color.White else Color.Transparent,
+                    showLabel = false,
+                    numberSp = 30
+                )
+                if (!h.hasData) Text("-", color = Color.White.copy(alpha = 0.8f), fontSize = 30.sp, fontFamily = Righteous)
+            }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text("Financial health", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                 Text(h.label, color = color, fontWeight = FontWeight.Bold, fontSize = 24.sp)
                 Spacer(Modifier.height(2.dp))
-                Text("Out of 100: savings, budgets, cash and bills", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                Text(if (h.hasData) "Out of 100, from the parts you have data for" else "Add income, expenses, budgets or bills and your score appears here", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -1145,10 +1148,10 @@ fun HealthCard(h: Health) {
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(f.name, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                            Text(f.score.toString(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(if (f.available) f.score.toString() else "-", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = Righteous)
                         }
                         Spacer(Modifier.height(6.dp))
-                        ProgressBar(f.score / 100f, fc, height = 5.dp)
+                        ProgressBar(if (f.available) f.score / 100f else 0f, fc, height = 5.dp)
                     }
                 }
             }
@@ -1568,7 +1571,7 @@ fun CategoriesPane(d: AppData, nav: Nav) {
             .filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }
             .flatMap { m -> listOf(m) + list.filter { it.parent == m.name } }
         var open by remember { mutableStateOf(setOf<String>()) }
-        val rowFor: @Composable (Category) -> Unit = { c ->
+        val rowFor: @Composable (Category) -> Unit = { c -> c ->
             val isSub = c.parent.isNotEmpty() && list.any { p -> p.name == c.parent }
             val subCount = list.count { it.parent == c.name }
             val total = d.txs.filter { it.type == type && it.category in familyNames(d, c) && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
@@ -1839,8 +1842,9 @@ fun InsightsScreen(d: AppData, nav: Nav) {
 }
 
 /**
- * The curved spending composition: a thick dark arc holding the selected category and its share,
- * the other categories as round icons following the curve, and the total underneath on the left.
+ * The curved spending composition: a thick dark arc holding the category that took the most, and its share;
+ * the next biggest categories as round icons on the same curve; the total underneath on the left.
+ * Only real spending is shown, so with no data the arc stays empty.
  */
 @Composable
 fun InsightsHero(d: AppData, off: Int, onPrev: () -> Unit, onNext: () -> Unit) {
@@ -1853,12 +1857,12 @@ fun InsightsHero(d: AppData, off: Int, onPrev: () -> Unit, onNext: () -> Unit) {
     val prev = d.txs.filter { it.type == "expense" && it.date >= pb.first && it.date < pb.second }
     val total = cur.sumOf { it.amount }
     val prevTotal = prev.sumOf { it.amount }
-    val spent = cur.groupBy { majorName(d, it.category, "expense") }
+    // main categories that really had spending, biggest first
+    val all = cur.groupBy { majorName(d, it.category, "expense") }
         .map { Pair(it.key, it.value.sumOf { t -> t.amount }) }
         .sortedByDescending { it.second }
+        .take(6)
     val majors = d.categories.filter { c -> c.type == "expense" && (c.parent.isEmpty() || d.categories.none { p -> p.type == "expense" && p.name == c.parent }) }
-    // the biggest spenders first, then your other main categories, so there are always round icons
-    val all = (spent + majors.filter { c -> spent.none { p -> p.first == c.name } }.map { Pair(it.name, 0.0) }).take(6)
     var selIdx by remember(off) { mutableStateOf(0) }
     var manual by remember(off) { mutableStateOf(false) }
     val si = selIdx.coerceIn(0, maxOf(all.size - 1, 0))
@@ -1874,32 +1878,87 @@ fun InsightsHero(d: AppData, off: Int, onPrev: () -> Unit, onNext: () -> Unit) {
     val label = if (scoped) sel!!.first + " spending " + period else "Total expenses " + period
     val bandColor = if (pal.dark) Color(0xFF2C2C34) else Color(0xFF1C1C21)
     val circleBg = if (pal.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
-    val iconAngles = listOf(-29f, -8f, 14f, 38f, 59f)
+    val iconAngles = listOf(-26f, -4f, 19f, 42f, 64f)
 
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .aspectRatio(1.25f)
-            .drawBehind {
-                // the arc: part of a ring, same thickness all along, rounded ends
-                val cx = size.width * 0.583f
-                val cy = size.width * 0.43f
-                val r = size.width * 0.367f
-                drawArc(
-                    color = bandColor,
-                    startAngle = -113f,
-                    sweepAngle = 80f,
-                    useCenter = false,
-                    topLeft = Offset(cx - r, cy - r),
-                    size = Size(r * 2f, r * 2f),
-                    style = Stroke(width = size.width * 0.118f, cap = StrokeCap.Round)
-                )
-            }
     ) {
         val w = maxWidth
         fun ptX(r: Float, deg: Float): Dp = w * (0.583f + r * Math.cos(Math.toRadians(deg.toDouble())).toFloat())
         fun ptY(r: Float, deg: Float): Dp = w * (0.43f + r * Math.sin(Math.toRadians(deg.toDouble())).toFloat())
         val dd = (w * 0.115f).coerceIn(34.dp, 44.dp)
+
+        // 1. the round icons first, so the end of the arc rests on the first one
+        others.forEachIndexed { k, idx ->
+            val c = majors.firstOrNull { it.name == all[idx].first }
+            val col = if (c != null) catColorIn(d, c) else Purple
+            Box(
+                Modifier
+                    .offset(x = ptX(0.31f, iconAngles[k]) - dd / 2, y = ptY(0.31f, iconAngles[k]) - dd / 2)
+                    .size(dd)
+                    .clip(CircleShape)
+                    .background(circleBg)
+                    .noRipple {
+                        selIdx = idx
+                        manual = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(iconFor(c?.icon ?: "package"), col, dd * 0.5f)
+            }
+        }
+
+        // 2. the arc: part of a ring, same thickness all along, rounded ends
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val cx = size.width * 0.583f
+                    val cy = size.width * 0.43f
+                    val r = size.width * 0.33f
+                    drawArc(
+                        color = bandColor,
+                        startAngle = -106f,
+                        sweepAngle = 64f,
+                        useCenter = false,
+                        topLeft = Offset(cx - r, cy - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = Stroke(width = size.width * 0.118f, cap = StrokeCap.Round)
+                    )
+                }
+        )
+
+        // 3. inside the arc: the category and its share (nothing at all when there is no spending)
+        if (sel != null) {
+            Box(
+                Modifier
+                    .offset(x = ptX(0.33f, -94f) - 20.dp, y = ptY(0.33f, -94f) - 20.dp)
+                    .size(40.dp)
+                    .noRipple { manual = !manual },
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(iconFor(selCat?.icon ?: "package"), Color.White, (w * 0.058f).coerceIn(18.dp, 26.dp))
+            }
+            Box(
+                Modifier
+                    .offset(x = ptX(0.33f, -64f) - 34.dp, y = ptY(0.33f, -64f) - 12.dp)
+                    .size(68.dp, 24.dp)
+                    .graphicsLayer { rotationZ = 26f }
+                    .noRipple { manual = !manual },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "%.1f".format(pct) + "%",
+                    color = Color.White,
+                    fontSize = (w.value * 0.046f).coerceIn(13f, 17f).sp,
+                    fontFamily = Righteous,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
 
         // month, left of the arc (small arrows change the month)
         Row(
@@ -1919,63 +1978,12 @@ fun InsightsHero(d: AppData, off: Int, onPrev: () -> Unit, onNext: () -> Unit) {
             }
         }
 
-        // the selected category's icon, inside the left part of the arc
-        if (sel != null) {
-            Box(
-                Modifier
-                    .offset(x = ptX(0.367f, -99f) - 20.dp, y = ptY(0.367f, -99f) - 20.dp)
-                    .size(40.dp)
-                    .noRipple { manual = !manual },
-                contentAlignment = Alignment.Center
-            ) {
-                LIcon(iconFor(selCat?.icon ?: "package"), Color.White, (w * 0.058f).coerceIn(18.dp, 26.dp))
-            }
-        }
-        // its share of all spending, inside the right part of the arc, following the curve
-        Box(
-            Modifier
-                .offset(x = ptX(0.367f, -55f) - 34.dp, y = ptY(0.367f, -55f) - 12.dp)
-                .size(68.dp, 24.dp)
-                .graphicsLayer { rotationZ = 35f }
-                .noRipple { manual = !manual },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "%.1f".format(pct) + "%",
-                color = Color.White,
-                fontSize = (w.value * 0.046f).coerceIn(13f, 17f).sp,
-                fontFamily = Righteous,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-
-        // the other categories, round icons following the curve down the right side
-        others.forEachIndexed { k, idx ->
-            val c = majors.firstOrNull { it.name == all[idx].first }
-            val col = if (c != null) catColorIn(d, c) else Purple
-            Box(
-                Modifier
-                    .offset(x = ptX(0.313f, iconAngles[k]) - dd / 2, y = ptY(0.313f, iconAngles[k]) - dd / 2)
-                    .size(dd)
-                    .clip(CircleShape)
-                    .background(circleBg)
-                    .noRipple {
-                        selIdx = idx
-                        manual = true
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                LIcon(iconFor(c?.icon ?: "package"), col, dd * 0.5f)
-            }
-        }
-
         // the summary, left aligned under the month
         Column(
             Modifier
                 .align(Alignment.TopStart)
                 .offset(y = w * 0.31f)
-                .fillMaxWidth(0.58f)
+                .fillMaxWidth(0.56f)
         ) {
             Text(label, color = pal.muted, fontSize = 12.sp, maxLines = 2)
             Spacer(Modifier.height(6.dp))
@@ -1988,25 +1996,30 @@ fun InsightsHero(d: AppData, off: Int, onPrev: () -> Unit, onNext: () -> Unit) {
                     fontFamily = Righteous,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(Modifier.width(6.dp))
-                LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 16.dp)
+                if (scopeAmount > 0 || scopePrev > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    LIcon(if (diff > 0) R.drawable.lucide_trending_up else R.drawable.lucide_trending_down, pal.muted, 16.dp)
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .border(1.dp, pal.muted.copy(alpha = 0.5f), RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                FitText(
-                    (if (diff > 0.005) "+ " else if (diff < -0.005) "- " else "") + fmt(Math.abs(diff)),
-                    color = pal.muted,
-                    fontSize = 12
-                )
+            if (scopeAmount > 0 || scopePrev > 0) {
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, pal.muted.copy(alpha = 0.5f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    FitText(
+                        (if (diff > 0.005) "+ " else if (diff < -0.005) "- " else "") + fmt(Math.abs(diff)),
+                        color = pal.muted,
+                        fontSize = 12
+                    )
+                }
             }
         }
     }
 }
+
 
 
 
@@ -2068,9 +2081,9 @@ fun InsightCards(d: AppData, off: Int) {
             InsightCard(
                 "Health score",
                 "out of 100",
-                health.score.toString(),
-                health.label,
-                if (health.score >= 60) Green else if (health.score >= 40) Amber else Red,
+                if (health.hasData) health.score.toString() else "-",
+                if (health.hasData) health.label else "No data",
+                if (!health.hasData) LocalPal.current.muted else if (health.score >= 60) Green else if (health.score >= 40) Amber else Red,
                 Modifier.weight(1f)
             )
         }
@@ -2703,7 +2716,8 @@ fun SettingsScreen(d: AppData, nav: Nav) {
     val pal = LocalPal.current
     val cur = LocalCur.current
     val ctx = LocalContext.current
-    var confirm by remember { mutableStateOf(false) }
+    var clearStep by remember { mutableStateOf(0) }
+    var typedDelete by remember { mutableStateOf("") }
 
     Page("Profile", onBack = nav.back, bottom = 40.dp) {
         Column(
@@ -2809,26 +2823,50 @@ fun SettingsScreen(d: AppData, nav: Nav) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .tap { confirm = true }
+                .tap { clearStep = 1 }
                 .glass(24.dp)
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LIcon(R.drawable.lucide_trash_2, Red, 20.dp)
             Spacer(Modifier.width(12.dp))
-            Text("Clear all transactions", color = Red, fontWeight = FontWeight.SemiBold)
+            Text("Clear all data", color = Red, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(24.dp))
         Text("Dr. Wallet v" + BuildConfigVersion.name(ctx), color = pal.muted, fontSize = 12.sp)
         Text("Your data stays on this phone.", color = pal.muted, fontSize = 12.sp)
     }
 
-    if (confirm) {
-        AppDialog("Clear all transactions?", { confirm = false }, "Clear", {
-            confirm = false
-            nav.commit(d.copy(txs = emptyList()))
+    if (clearStep == 1) {
+        AppDialog("Clear all data?", { clearStep = 0 }, "Continue", { clearStep = 2 }) {
+            Text("This removes your cards, transactions, goals, bills, splits and categories. Your name, photo, currency and theme stay.", color = pal.muted)
+        }
+    }
+    if (clearStep == 2) {
+        AppDialog("Are you really sure?", { clearStep = 0 }, "Yes, continue", {
+            typedDelete = ""
+            clearStep = 3
         }) {
-            Text("Your cards, categories, goals and splits stay. This cannot be undone.", color = pal.muted)
+            Text("Everything will be erased from this phone. There is no backup and it cannot be undone.", color = pal.muted)
+        }
+    }
+    if (clearStep == 3) {
+        AppDialog("Last step", { clearStep = 0 }, "Delete everything", {
+            if (typedDelete.trim() == "DELETE") {
+                ctx.getSharedPreferences("drwallet_learned", Context.MODE_PRIVATE).edit().clear().apply()
+                NotifLog.clear(ctx)
+                nav.commit(defaultData().copy(prefs = d.prefs))
+                clearStep = 0
+                toastOk("All data cleared")
+            } else {
+                toastErr("Type DELETE to continue")
+            }
+        }) {
+            Column {
+                Text("Type DELETE in capital letters to confirm.", color = pal.muted)
+                Spacer(Modifier.height(10.dp))
+                GField(typedDelete, { typedDelete = it }, "Type DELETE")
+            }
         }
     }
 }
