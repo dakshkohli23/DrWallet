@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -65,9 +67,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.Dp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -1372,69 +1375,178 @@ fun WalletsBody(d: AppData, nav: Nav) {
 // =====================================================
 // PLANNING tab: budgets, goals, split, wallets
 // =====================================================
-/** Goals progress, the next target and what is owed in splits, all in one card. */
+/** One compact overview card with a small coloured icon. */
+@Composable
+private fun PlanStat(icon: Int, tint: Color, label: String, value: String, note: String, modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(tint.copy(alpha = 0.13f))
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LIcon(icon, tint, 16.dp)
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = pal.muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        FitText(value, color = tint, fontSize = 20, fontWeight = FontWeight.Bold, fontFamily = Righteous)
+        Text(if (note.isEmpty()) " " else note, color = pal.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A tappable entry for one of the planning features. */
+@Composable
+private fun PlanEntry(icon: Int, tint: Color, title: String, line: String, pill: String?, onClick: () -> Unit) {
+    val pal = LocalPal.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .tap { onClick() }
+            .glass(26.dp)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(50.dp)
+                .clip(SquircleShape)
+                .background(tint.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            LIcon(icon, tint, 24.dp)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(line, color = pal.muted, fontSize = 12.sp)
+            if (pill != null) {
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Red.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(pill, color = Red, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        LIcon(R.drawable.lucide_chevron_right, pal.muted, 20.dp)
+    }
+}
+
+/** The top of Planning: goals, what you owe and what you are owed, all from real records. */
 @Composable
 fun PlanningOverview(d: AppData) {
     val pal = LocalPal.current
     val saved = d.goals.sumOf { it.saved }
     val target = d.goals.sumOf { it.target }
     val frac = if (target > 0) (saved / target).toFloat().coerceIn(0f, 1f) else 0f
-    val active = d.goals.filter { it.saved < it.target }
-    val next = active.filter { it.deadline > 0 }.minByOrNull { it.deadline }
-    val owed = d.friends.map { balanceWith(d, it.id) }.filter { it > 0 }.sum()
-    val owe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .glass(28.dp, tint = Purple.copy(alpha = 0.18f))
-            .padding(18.dp)
-    ) {
-        Text("Goal progress", color = pal.muted, fontSize = 13.sp)
-        Spacer(Modifier.height(4.dp))
-        if (d.goals.isEmpty()) {
-            Text("No goals yet", color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        } else {
-            Text("%.0f".format(frac * 100f) + "% saved", color = pal.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(fmt(saved) + " of " + fmt(target) + " across " + d.goals.size + (if (d.goals.size == 1) " goal" else " goals"), color = pal.muted, fontSize = 12.sp)
-            Spacer(Modifier.height(10.dp))
-            ProgressBar(frac, Purple, height = 10.dp)
+    val active = d.goals.count { it.saved < it.target }
+    val splitOwed = d.friends.map { balanceWith(d, it.id) }.filter { it > 0 }.sum()
+    val splitOwe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
+    val debtOwe = debtOutstanding(d, "borrowed")
+    val debtOwed = debtOutstanding(d, "lent")
+    val shared = d.splits.filter { !it.settle }.sumOf { it.amount }
+    fun note(debt: Double, split: Double): String {
+        val parts = ArrayList<String>()
+        if (debt > 0.005) parts.add("Debts " + formatMoney(debt, currencyOf(d.prefs.currency)))
+        if (split > 0.005) parts.add("Splits " + formatMoney(split, currencyOf(d.prefs.currency)))
+        return parts.joinToString("  •  ")
+    }
+    Column {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .glass(28.dp, tint = Purple.copy(alpha = 0.18f))
+                .padding(18.dp)
+        ) {
+            Text("Savings and goals", color = pal.muted, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            if (d.goals.isEmpty()) {
+                Text("No goals yet", color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    FitText(fmt(saved), color = pal.text, fontSize = 26, fontWeight = FontWeight.Bold, fontFamily = Righteous, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(8.dp))
+                    Text("of " + fmt(target), color = pal.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, softWrap = false)
+                }
+                Spacer(Modifier.height(10.dp))
+                ProgressBar(frac, Purple, height = 10.dp)
+                Spacer(Modifier.height(6.dp))
+                Text(active.toString() + (if (active == 1) " active goal" else " active goals") + "  •  " + "%.0f".format(frac * 100f) + "% saved", color = pal.muted, fontSize = 12.sp)
+            }
         }
-        if (next != null) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Next target: " + next.name + " by " + SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(next.deadline)),
-                color = pal.text,
-                fontSize = 13.sp
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("You are owed", fmt(owed), Modifier.weight(1f), Green)
-            StatTile("You owe", fmt(owe), Modifier.weight(1f), Red)
+            PlanStat(R.drawable.lucide_arrow_up_right, Red, "You owe", fmt(debtOwe + splitOwe), note(debtOwe, splitOwe), Modifier.weight(1f))
+            PlanStat(R.drawable.lucide_arrow_down_left, Green, "Owed to you", fmt(debtOwed + splitOwed), note(debtOwed, splitOwed), Modifier.weight(1f))
+        }
+        if (shared > 0.005) {
+            Spacer(Modifier.height(8.dp))
+            Text("Shared expenses so far: " + fmt(shared), color = pal.muted, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
 fun PlanningScreen(d: AppData, nav: Nav, seg: Int, onSeg: (Int) -> Unit) {
-    Page("Planning") {
-        PlanningOverview(d)
-        Spacer(Modifier.height(16.dp))
-        Segmented(listOf("Budgets", "Goals", "Split"), seg) { onSeg(it) }
-        Spacer(Modifier.height(16.dp))
-        AnimatedContent(
-            targetState = seg,
-            transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(120)) }
-        ) { s ->
-            when (s) {
-                0 -> BudgetsPane(d, 0, nav)
-                1 -> GoalsBody(d, nav)
-                2 -> SplitsBody(d, nav)
-                else -> WalletsBody(d, nav)
+    AnimatedContent(
+        targetState = seg,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val forward = targetState != 0
+            if (forward) {
+                (slideInHorizontally(tween(300)) { (it * 0.2f).toInt() } + fadeIn(tween(240))) togetherWith
+                    (slideOutHorizontally(tween(300)) { -(it * 0.2f).toInt() } + fadeOut(tween(180)))
+            } else {
+                (slideInHorizontally(tween(300)) { -(it * 0.2f).toInt() } + fadeIn(tween(240))) togetherWith
+                    (slideOutHorizontally(tween(300)) { (it * 0.2f).toInt() } + fadeOut(tween(180)))
+            }
+        }
+    ) { s ->
+        when (s) {
+            1 -> Page("Savings and goals", onBack = { onSeg(0) }) { GoalsBody(d, nav) }
+            2 -> Page("Split", onBack = { onSeg(0) }) { SplitsBody(d, nav) }
+            3 -> DebtsScreen(d, nav) { onSeg(0) }
+            4 -> Page("Budgets", onBack = { onSeg(0) }) { BudgetsPane(d, 0, nav) }
+            else -> {
+                val active = d.goals.count { it.saved < it.target }
+                val owed = d.friends.map { balanceWith(d, it.id) }.filter { it > 0 }.sum()
+                val owe = d.friends.map { -balanceWith(d, it.id) }.filter { it > 0 }.sum()
+                val now = System.currentTimeMillis()
+                val overdue = d.debts.count { debtStatus(it, now) == "Overdue" }
+                Page("Planning") {
+                    PlanningOverview(d)
+                    Spacer(Modifier.height(20.dp))
+                    PlanEntry(
+                        R.drawable.lucide_target, Purple, "Savings and goals",
+                        active.toString() + " active  •  " + fmt(d.goals.sumOf { it.saved }) + " of " + fmt(d.goals.sumOf { it.target }),
+                        null
+                    ) { onSeg(1) }
+                    PlanEntry(
+                        R.drawable.lucide_users, Amber, "Split expenses",
+                        "You owe " + fmt(owe) + "  •  Owed " + fmt(owed),
+                        null
+                    ) { onSeg(2) }
+                    PlanEntry(
+                        R.drawable.lucide_landmark, Red, "Debt management",
+                        "You owe " + fmt(debtOutstanding(d, "borrowed")) + "  •  Owed to you " + fmt(debtOutstanding(d, "lent")),
+                        if (overdue > 0) overdue.toString() + " overdue" else null
+                    ) { onSeg(3) }
+                    Spacer(Modifier.height(4.dp))
+                    Text("Also here", color = LocalPal.current.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    PlanEntry(R.drawable.lucide_chart_pie, Green, "Budgets", "Monthly limits for your categories", null) { onSeg(4) }
+                }
             }
         }
     }
 }
+
 
 @Composable
 fun CardsPane(d: AppData, nav: Nav) {
@@ -1571,83 +1683,19 @@ fun CategoriesPane(d: AppData, nav: Nav) {
         val ordered = list
             .filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }
             .flatMap { m -> listOf(m) + list.filter { it.parent == m.name } }
-        var open by remember { mutableStateOf(setOf<String>()) }
-        val rowFor: @Composable (Category) -> Unit = { c ->
-            val isSub = c.parent.isNotEmpty() && list.any { p -> p.name == c.parent }
-            val subCount = list.count { it.parent == c.name }
-            val total = d.txs.filter { it.type == type && it.category in familyNames(d, c) && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
-            val col = catColorIn(d, c)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = if (isSub) 26.dp else 0.dp, bottom = 10.dp)
-                    .glass(20.dp)
-                    .noRipple { editCat = c }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(if (isSub) 38.dp else 46.dp)
-                        .clip(SquircleShape)
-                        .background(lerp(col, Color.White, 0.5f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LIcon(iconFor(c.icon), col, if (isSub) 18.dp else 22.dp)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(c.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = if (isSub) 14.sp else 15.sp)
-                    Text(
-                        (if (type == "income") "Received " else "Spent ") + fmt(total) + (if (subCount > 0) "  •  " + subCount + " under it" else ""),
-                        color = pal.muted,
-                        fontSize = 11.sp
-                    )
-                }
-                if (subCount > 0) {
-                    val isOpen = c.name in open
-                    Box(
-                        Modifier
-                            .tap { open = if (isOpen) open - c.name else open + c.name }
-                            .padding(6.dp)
-                    ) {
-                        LIcon(
-                            R.drawable.lucide_chevron_down,
-                            pal.muted,
-                            20.dp,
-                            Modifier.graphicsLayer { rotationZ = if (isOpen) 180f else 0f }
-                        )
-                    }
-                }
-                Box(
-                    Modifier
-                        .tap {
-                            if (subCount > 0) {
-                                toastErr("Remove the categories under " + c.name + " first")
-                            } else if (list.size > 1) {
-                                nav.commit(d.copy(categories = d.categories.filter { !(it.type == type && it.name == c.name) }))
-                                toastOk("Category deleted")
-                            } else {
-                                toastErr("Keep at least one category")
-                            }
-                        }
-                        .padding(6.dp)
-                ) {
-                    LIcon(R.drawable.lucide_x, pal.muted, 18.dp)
-                }
-            }
-        }
+        var openSet by remember { mutableStateOf(setOf<String>()) }
         list.filter { it.parent.isEmpty() || list.none { p -> p.name == it.parent } }.forEach { m ->
-            rowFor(m)
+            val isOpenNow = m.name in openSet
+            CategoryRowItem(d, nav, m, type, list, b, isOpenNow, { openSet = if (isOpenNow) openSet - m.name else openSet + m.name }) { editCat = it }
             val subs = list.filter { it.parent == m.name }
             if (subs.isNotEmpty()) {
                 AnimatedVisibility(
-                    visible = m.name in open,
+                    visible = isOpenNow,
                     enter = expandVertically(tween(220)) + fadeIn(tween(200)),
                     exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
                 ) {
                     Column {
-                        subs.forEach { sc -> rowFor(sc) }
+                        subs.forEach { sc -> CategoryRowItem(d, nav, sc, type, list, b, false, {}) { editCat = it } }
                     }
                 }
             }
@@ -1658,6 +1706,84 @@ fun CategoriesPane(d: AppData, nav: Nav) {
 }
 
 /** Pop-up for a new category: income or expense, name, icon and colour. */
+/** One category line: icon, name, what was spent, an arrow for the ones under it, and delete. */
+@Composable
+private fun CategoryRowItem(
+    d: AppData,
+    nav: Nav,
+    c: Category,
+    type: String,
+    list: List<Category>,
+    b: Pair<Long, Long>,
+    isOpen: Boolean,
+    onToggle: () -> Unit,
+    onEdit: (Category) -> Unit
+) {
+    val pal = LocalPal.current
+        val isSub = c.parent.isNotEmpty() && list.any { p -> p.name == c.parent }
+        val subCount = list.count { it.parent == c.name }
+        val total = d.txs.filter { it.type == type && it.category in familyNames(d, c) && it.date >= b.first && it.date < b.second }.sumOf { it.amount }
+        val col = catColorIn(d, c)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = if (isSub) 26.dp else 0.dp, bottom = 10.dp)
+                .glass(20.dp)
+                .noRipple { onEdit(c) }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(if (isSub) 38.dp else 46.dp)
+                    .clip(SquircleShape)
+                    .background(lerp(col, Color.White, 0.5f)),
+                contentAlignment = Alignment.Center
+            ) {
+                LIcon(iconFor(c.icon), col, if (isSub) 18.dp else 22.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = if (isSub) 14.sp else 15.sp)
+                Text(
+                    (if (type == "income") "Received " else "Spent ") + fmt(total) + (if (subCount > 0) "  •  " + subCount + " under it" else ""),
+                    color = pal.muted,
+                    fontSize = 11.sp
+                )
+            }
+            if (subCount > 0) {
+                Box(
+                    Modifier
+                        .tap { onToggle() }
+                        .padding(6.dp)
+                ) {
+                    LIcon(
+                        R.drawable.lucide_chevron_down,
+                        pal.muted,
+                        20.dp,
+                        Modifier.graphicsLayer { rotationZ = if (isOpen) 180f else 0f }
+                    )
+                }
+            }
+            Box(
+                Modifier
+                    .tap {
+                        if (subCount > 0) {
+                            toastErr("Remove the categories under " + c.name + " first")
+                        } else if (list.size > 1) {
+                            nav.commit(d.copy(categories = d.categories.filter { !(it.type == type && it.name == c.name) }))
+                            toastOk("Category deleted")
+                        } else {
+                            toastErr("Keep at least one category")
+                        }
+                    }
+                    .padding(6.dp)
+            ) {
+                LIcon(R.drawable.lucide_x, pal.muted, 18.dp)
+            }
+        }
+}
+
 @Composable
 fun CategoryDialog(d: AppData, nav: Nav, startType: String, editing: Category?, onClose: () -> Unit) {
     val pal = LocalPal.current
@@ -3917,6 +4043,7 @@ fun NotificationSettingsCard() {
         NotifRow("Smart check-in", "Skip the reminder if you already added something today", st.smart) { applyNotif(st.copy(smart = it), false) }
         NotifRow("Bill reminders", "The day before a bill is due", st.bills) { applyNotif(st.copy(bills = it), it) }
         NotifRow("Due alerts", "On the due day, and once if it is overdue", st.due) { applyNotif(st.copy(due = it), it) }
+        NotifRow("Debt reminders", "Repayments and collections that have a due date", st.debts) { applyNotif(st.copy(debts = it), it) }
         TimeRow("Bill reminder time", "When bill notifications arrive", st.billHour, st.billMinute) { h, m ->
             applyNotif(st.copy(billHour = h, billMinute = m), false)
         }

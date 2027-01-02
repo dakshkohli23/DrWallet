@@ -38,7 +38,8 @@ data class NotifSettings(
     val billHour: Int = 9,
     val billMinute: Int = 0,
     val weeklyHour: Int = 18,
-    val weeklyMinute: Int = 0
+    val weeklyMinute: Int = 0,
+    val debts: Boolean = false
 )
 
 private const val NOTIF_FILE = "drwallet_notif"
@@ -56,7 +57,8 @@ fun loadNotif(ctx: Context): NotifSettings {
         sp.getInt("bill_hour", 9),
         sp.getInt("bill_minute", 0),
         sp.getInt("weekly_hour", 18),
-        sp.getInt("weekly_minute", 0)
+        sp.getInt("weekly_minute", 0),
+        sp.getBoolean("debts", false)
     )
 }
 
@@ -73,6 +75,7 @@ fun saveNotif(ctx: Context, s: NotifSettings) {
         .putInt("bill_minute", s.billMinute)
         .putInt("weekly_hour", s.weeklyHour)
         .putInt("weekly_minute", s.weeklyMinute)
+        .putBoolean("debts", s.debts)
         .apply()
     Reminders.rescheduleAll(ctx)
 }
@@ -141,7 +144,7 @@ object Reminders {
         try {
             val s = loadNotif(ctx)
             arm(ctx, "daily", 1001, s.daily, nextAt(s.hour, s.minute, null))
-            arm(ctx, "bills", 1002, s.bills || s.due, nextAt(s.billHour, s.billMinute, null))
+            arm(ctx, "bills", 1002, s.bills || s.due || s.debts, nextAt(s.billHour, s.billMinute, null))
             arm(ctx, "weekly", 1003, s.weekly, nextAt(s.weeklyHour, s.weeklyMinute, Calendar.SUNDAY))
         } catch (e: Exception) {
         }
@@ -220,6 +223,39 @@ object Reminders {
             }
             val id = 4000 + ((b.id % 100000L).toInt() * 3) + (if (stage == "pre") 0 else if (stage == "due") 1 else 2)
             post(ctx, CH_BILLS, id, title, dateText + amountText, "home")
+        }
+        if (!s.debts) return
+        // debts with a due date: what to repay and what to collect; settled and cancelled ones are skipped
+        d.debts.forEach { x ->
+            if (x.cancelled || x.due <= 0L || debtLeft(x) <= 0.005) return@forEach
+            val diff = Math.round((dayStart(x.due) - today).toDouble() / DAY_MS).toInt()
+            val stage = when (diff) {
+                1 -> "pre"
+                0 -> "due"
+                -1 -> "late"
+                else -> ""
+            }
+            if (stage.isEmpty()) return@forEach
+            val key = "debt_" + x.id + "_" + x.due + "_" + stage
+            if (sp.getBoolean(key, false)) return@forEach
+            sp.edit().putBoolean(key, true).apply()
+            val who = debtPersonName(d, x.personId)
+            val amountText = formatMoney(debtLeft(x), cur)
+            val title = if (x.type == "borrowed") {
+                when (stage) {
+                    "pre" -> "Repay " + who + " tomorrow"
+                    "due" -> "Repay " + who + " today"
+                    else -> "Overdue: repay " + who
+                }
+            } else {
+                when (stage) {
+                    "pre" -> "Collect from " + who + " tomorrow"
+                    "due" -> "Collect from " + who + " today"
+                    else -> "Overdue: collect from " + who
+                }
+            }
+            val id = 9000 + ((x.id % 100000L).toInt() * 3) + (if (stage == "pre") 0 else if (stage == "due") 1 else 2)
+            post(ctx, CH_BILLS, id, title, amountText + " • " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(x.due)), "home")
         }
     }
 

@@ -378,8 +378,54 @@ data class AppData(
     val friends: List<Friend>,
     val splits: List<SplitEntry>,
     val prefs: UserPrefs,
-    val bills: List<Bill> = emptyList()
+    val bills: List<Bill> = emptyList(),
+    val debtPeople: List<DebtPerson> = emptyList(),
+    val debts: List<Debt> = emptyList()
 )
+
+// =====================================================
+// Debts: money you borrowed or lent. Kept apart from income and expenses.
+// =====================================================
+data class DebtPerson(val id: Long, val name: String, val phone: String = "", val notes: String = "")
+
+data class Repayment(val id: Long, val amount: Double, val date: Long, val accountId: Long = 0L, val note: String = "")
+
+data class Debt(
+    val id: Long,
+    val type: String,            // "borrowed" (you owe) or "lent" (owed to you)
+    val personId: Long,
+    val principal: Double,
+    val interest: Double = 0.0,  // interest amount typed in by the person; never added automatically
+    val rate: Double = 0.0,      // interest rate for reference only
+    val frequency: String = "",
+    val date: Long,
+    val due: Long = 0L,
+    val purpose: String = "",
+    val accountId: Long = 0L,    // the account used, kept as a record
+    val notes: String = "",
+    val cancelled: Boolean = false,
+    val repayments: List<Repayment> = emptyList(),
+    val created: Long = 0L
+)
+
+fun debtTotal(x: Debt): Double = x.principal + x.interest
+fun debtPaid(x: Debt): Double = x.repayments.sumOf { it.amount }
+fun debtLeft(x: Debt): Double = maxOf(debtTotal(x) - debtPaid(x), 0.0)
+
+/** Active, Partially Paid, Fully Paid, Overdue or Cancelled. A passed due date never marks a debt as paid. */
+fun debtStatus(x: Debt, now: Long): String = when {
+    x.cancelled -> "Cancelled"
+    debtLeft(x) <= 0.005 -> "Fully Paid"
+    x.due > 0 && dayStart(x.due) < dayStart(now) -> "Overdue"
+    debtPaid(x) > 0.005 -> "Partially Paid"
+    else -> "Active"
+}
+
+/** What you still have to pay (borrowed) or collect (lent), not counting cancelled debts. */
+fun debtOutstanding(d: AppData, type: String): Double =
+    d.debts.filter { !it.cancelled && it.type == type }.sumOf { debtLeft(it) }
+
+fun debtPersonName(d: AppData, id: Long): String = d.debtPeople.firstOrNull { it.id == id }?.name ?: "Removed person"
 
 val defaultIncomeCategories = listOf(
     Category("Salary", "briefcase", 0.0, "income"), Category("Freelance", "laptop", 0.0, "income"),
@@ -475,6 +521,21 @@ fun parseData(o: JSONObject): AppData {
             x.optBoolean("monthly", true), normCategoryIcon(x.optString("icon", "receipt"), "Bills"), x.optLong("account", 0L)
         )
     }
+    val debtPeople = (o.optJSONArray("debtPeople") ?: JSONArray()).objs().map { x ->
+        DebtPerson(x.getLong("id"), x.getString("name"), x.optString("phone", ""), x.optString("notes", ""))
+    }
+    val debts = (o.optJSONArray("debts") ?: JSONArray()).objs().map { x ->
+        Debt(
+            x.getLong("id"), x.getString("type"), x.getLong("person"), x.getDouble("principal"),
+            x.optDouble("interest", 0.0), x.optDouble("rate", 0.0), x.optString("freq", ""),
+            x.getLong("date"), x.optLong("due", 0L), x.optString("purpose", ""), x.optLong("acc", 0L),
+            x.optString("notes", ""), x.optBoolean("cancelled", false),
+            (x.optJSONArray("reps") ?: JSONArray()).objs().map { r ->
+                Repayment(r.getLong("id"), r.getDouble("amount"), r.getLong("date"), r.optLong("acc", 0L), r.optString("note", ""))
+            },
+            x.optLong("created", 0L)
+        )
+    }
     val p = o.getJSONObject("prefs")
     if (accounts.isEmpty()) accounts.add(Account(1L, "Cash", "cash", "", 0.0, 0xFF9B40DE, "cash"))
     if (cats.isEmpty()) cats.addAll(defaultCategories)
@@ -487,7 +548,9 @@ fun parseData(o: JSONObject): AppData {
             p.getString("name"), normAvatar(p.optString("avatar", "user")), currencyOf(p.getString("currency")).code,
             p.getBoolean("dark"), p.optBoolean("hide", false)
         ),
-        bills
+        bills,
+        debtPeople,
+        debts
     )
 }
 
@@ -530,6 +593,21 @@ fun toJson(d: AppData): JSONObject {
     o.put("friends", f)
     o.put("splits", s)
     o.put("subcats", 1)
+    val dpA = JSONArray()
+    for (x in d.debtPeople) dpA.put(JSONObject().put("id", x.id).put("name", x.name).put("phone", x.phone).put("notes", x.notes))
+    val dbA = JSONArray()
+    for (x in d.debts) {
+        val rp = JSONArray()
+        for (r in x.repayments) rp.put(JSONObject().put("id", r.id).put("amount", r.amount).put("date", r.date).put("acc", r.accountId).put("note", r.note))
+        dbA.put(
+            JSONObject().put("id", x.id).put("type", x.type).put("person", x.personId).put("principal", x.principal)
+                .put("interest", x.interest).put("rate", x.rate).put("freq", x.frequency).put("date", x.date).put("due", x.due)
+                .put("purpose", x.purpose).put("acc", x.accountId).put("notes", x.notes).put("cancelled", x.cancelled)
+                .put("created", x.created).put("reps", rp)
+        )
+    }
+    o.put("debtPeople", dpA)
+    o.put("debts", dbA)
     o.put("prefs", JSONObject().put("name", d.prefs.name).put("avatar", d.prefs.avatar).put("currency", d.prefs.currency).put("dark", d.prefs.dark).put("hide", d.prefs.hideBalance))
     return o
 }

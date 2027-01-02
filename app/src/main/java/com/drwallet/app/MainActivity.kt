@@ -4,10 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
@@ -121,10 +127,25 @@ class Nav(
     val openNewAccount: (String) -> Unit,
     val scanReceipt: (String) -> Unit,
     val openPlan: (Int) -> Unit,
+    val openDebts: () -> Unit,
+    val openDebt: (Long) -> Unit,
+    val openDebtForm: (Long, Long) -> Unit,
+    val openDebtPerson: (Long) -> Unit,
     val gotoTab: (Int) -> Unit,
     val back: () -> Unit,
     val commit: (AppData) -> Unit
 )
+
+/** How deep a screen is: tabs left to right, then the screens opened from them. Used for the slide direction. */
+fun screenDepth(key: String): Int = when (key) {
+    "tab0" -> 0
+    "tab1" -> 1
+    "tab2" -> 2
+    "tab3" -> 3
+    "currency", "debtperson" -> 11
+    "debtform" -> 12
+    else -> 10
+}
 
 class MenuItem(val label: String, val icon: Int, val onClick: () -> Unit)
 
@@ -143,6 +164,12 @@ fun App() {
     var planSeg by remember { mutableStateOf(0) }
     var draftAttach by remember { mutableStateOf("") }
     var editBill by remember { mutableStateOf<Bill?>(null) }
+    var debtId by remember { mutableStateOf(0L) }
+    var debtEditId by remember { mutableStateOf(0L) }
+    var debtPre by remember { mutableStateOf(0L) }
+    var debtPersonId by remember { mutableStateOf(0L) }
+    val saveHolder = rememberSaveableStateHolder()
+    val reduceMotion = remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     var newKind by remember { mutableStateOf("debit") }
     val upd = remember { UpdateState() }
     var showUpdate by remember { mutableStateOf(false) }
@@ -188,6 +215,7 @@ fun App() {
     fun goBack() {
         overlay = when (overlay) {
             "currency" -> "profile"
+            "debtform" -> if (debtEditId != 0L) "debt" else ""
             else -> ""
         }
     }
@@ -262,6 +290,28 @@ fun App() {
             tab = 3
             overlay = ""
         },
+        openDebts = {
+            planSeg = 3
+            tab = 3
+            menuOpen = false
+            overlay = ""
+        },
+        openDebt = { id ->
+            debtId = id
+            menuOpen = false
+            overlay = "debt"
+        },
+        openDebtForm = { id, pre ->
+            debtEditId = id
+            debtPre = pre
+            if (id != 0L) debtId = id
+            menuOpen = false
+            overlay = "debtform"
+        },
+        openDebtPerson = { id ->
+            debtPersonId = id
+            overlay = "debtperson"
+        },
         gotoTab = { t ->
             tab = t
             overlay = ""
@@ -276,11 +326,13 @@ fun App() {
     val pal = if (data.prefs.dark) DarkPal else LightPal
     val cur = currencyOf(data.prefs.currency)
 
-    BackHandler(enabled = menuOpen || overlay != "" || tab != 0) {
+    BackHandler(enabled = menuOpen || overlay != "" || tab != 0 || planSeg != 0) {
         if (menuOpen) {
             menuOpen = false
         } else if (overlay != "") {
             goBack()
+        } else if (tab == 3 && planSeg != 0) {
+            planSeg = 0
         } else {
             tab = 0
         }
@@ -323,27 +375,44 @@ fun App() {
                         targetState = key,
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = {
-                            (fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 28 }) togetherWith fadeOut(tween(160))
+                            if (reduceMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                val forward = screenDepth(targetState) >= screenDepth(initialState)
+                                val ease = FastOutSlowInEasing
+                                if (forward) {
+                                    (slideInHorizontally(tween(320, easing = ease)) { (it * 0.22f).toInt() } + fadeIn(tween(260))) togetherWith
+                                        (slideOutHorizontally(tween(320, easing = ease)) { -(it * 0.22f).toInt() } + fadeOut(tween(200)))
+                                } else {
+                                    (slideInHorizontally(tween(320, easing = ease)) { -(it * 0.22f).toInt() } + fadeIn(tween(260))) togetherWith
+                                        (slideOutHorizontally(tween(320, easing = ease)) { (it * 0.22f).toInt() } + fadeOut(tween(200)))
+                                }
+                            }
                         }
                     ) { k ->
-                        when (k) {
-                            "tab0" -> HomeScreen(data, nav)
-                            "tab1" -> CardsScreen(data, nav)
-                            "tab2" -> InsightsScreen(data, nav)
-                            "tab3" -> PlanningScreen(data, nav, planSeg) { planSeg = it }
-                            "profile" -> SettingsScreen(data, nav)
-                            "tx" -> TxScreen(data, txType, editTx, nav, draftAttach)
-                            "transfer" -> TransferScreen(data, editTx, nav)
-                            "bill" -> BillScreen(data, editBill, nav)
-                            "bank" -> BankScreen(data, editAcc, nav, newKind)
-                            "history" -> HistoryScreen(data, nav)
-                            "goals" -> GoalsScreen(data, nav)
-                            "goal" -> GoalScreen(data, editGoal, nav)
-                            "splits" -> SplitsScreen(data, nav)
-                            "friend" -> FriendScreen(data, friendId, nav)
-                            "splitadd" -> SplitAddScreen(data, nav)
-                            "currency" -> CurrencyScreen(data, nav)
-                            else -> HomeScreen(data, nav)
+                        saveHolder.SaveableStateProvider(k) {
+                            when (k) {
+                                "tab0" -> HomeScreen(data, nav)
+                                "tab1" -> CardsScreen(data, nav)
+                                "tab2" -> InsightsScreen(data, nav)
+                                "tab3" -> PlanningScreen(data, nav, planSeg) { planSeg = it }
+                                "profile" -> SettingsScreen(data, nav)
+                                "tx" -> TxScreen(data, txType, editTx, nav, draftAttach)
+                                "transfer" -> TransferScreen(data, editTx, nav)
+                                "bill" -> BillScreen(data, editBill, nav)
+                                "bank" -> BankScreen(data, editAcc, nav, newKind)
+                                "history" -> HistoryScreen(data, nav)
+                                "goals" -> GoalsScreen(data, nav)
+                                "goal" -> GoalScreen(data, editGoal, nav)
+                                "splits" -> SplitsScreen(data, nav)
+                                "friend" -> FriendScreen(data, friendId, nav)
+                                "splitadd" -> SplitAddScreen(data, nav)
+                                "currency" -> CurrencyScreen(data, nav)
+                                "debt" -> DebtDetailScreen(data, debtId, nav)
+                                "debtform" -> DebtFormScreen(data, debtEditId, debtPre, nav)
+                                "debtperson" -> DebtPersonScreen(data, debtPersonId, nav)
+                                else -> HomeScreen(data, nav)
+                            }
                         }
                     }
 
@@ -383,7 +452,7 @@ fun App() {
                             menuOpen = menuOpen,
                             onTab = { t ->
                                 menuOpen = false
-                                tab = t
+                                if (t != tab) tab = t
                             },
                             onFab = { menuOpen = !menuOpen }
                         )
