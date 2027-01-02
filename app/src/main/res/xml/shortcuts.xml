@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="dw_add_income"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_income"
+        android:shortcutShortLabel="@string/dw_shortcut_income_short"
+        android:shortcutLongLabel="@string/dw_shortcut_income_long">
+        <intent
+            android:action="com.drwallet.app.action.ADD_INCOME"
+            android:targetClass="com.drwallet.app.MainActivity"
+            android:targetPackage="com.drwallet.app">
+            <extra
+                android:name="open"
+                android:value="income" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="dw_add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutShortLabel="@string/dw_shortcut_expense_short"
+        android:shortcutLongLabel="@string/dw_shortcut_expense_long">
+        <intent
+            android:action="com.drwallet.app.action.ADD_EXPENSE"
+            android:targetClass="com.drwallet.app.MainActivity"
+            android:targetPackage="com.drwallet.app">
+            <extra
+                android:name="open"
+                android:value="expense" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="dw_add_transfer"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_transfer"
+        android:shortcutShortLabel="@string/dw_shortcut_transfer_short"
+        android:shortcutLongLabel="@string/dw_shortcut_transfer_long">
+        <intent
+            android:action="com.drwallet.app.action.ADD_TRANSFER"
+            android:targetClass="com.drwallet.app.MainActivity"
+            android:targetPackage="com.drwallet.app">
+            <extra
+                android:name="open"
+                android:value="transfer" />
+        </intent>
+    </shortcut>
+
+</shortcuts>

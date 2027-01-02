@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dw_shortcut_income_short">Income</string>
+    <string name="dw_shortcut_income_long">Add income</string>
+    <string name="dw_shortcut_expense_short">Expense</string>
+    <string name="dw_shortcut_expense_long">Add expense</string>
+    <string name="dw_shortcut_transfer_short">Transfer</string>
+    <string name="dw_shortcut_transfer_long">Add transfer</string>
+</resources>

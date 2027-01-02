@@ -63,7 +63,8 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        readOpenTarget(intent)
+        // only on a fresh start, so a restored screen does not open it a second time
+        if (savedInstanceState == null) readOpenTarget(intent)
         Reminders.rescheduleAll(this)
         setContent { App() }
     }
@@ -149,7 +150,19 @@ fun App() {
 
     val launchTarget = LaunchTarget.target
     LaunchedEffect(launchTarget) {
-        if (launchTarget == "insights") {
+        if (launchTarget == "income" || launchTarget == "expense") {
+            // launcher shortcut: the same existing Add income / Add expense screen
+            txType = launchTarget
+            editTx = null
+            draftAttach = ""
+            menuOpen = false
+            overlay = "tx"
+        } else if (launchTarget == "transfer") {
+            // launcher shortcut: the same existing transfer screen
+            editTx = null
+            menuOpen = false
+            overlay = "transfer"
+        } else if (launchTarget == "insights") {
             tab = 2
             overlay = ""
             menuOpen = false
